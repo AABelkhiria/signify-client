@@ -43,8 +43,10 @@
 
 use keri_protocol::prefix::IdentifierPrefix;
 use keri_protocol::serialization::Sad;
-use keria_types::api::{EndRole, KeyState, Oobi, OobiMetadata, Operation, Role};
-use serde::Deserialize;
+/// What a finished OOBI resolution holds.
+#[doc(inline)]
+pub use keria_types::api::ResolvedOobi;
+use keria_types::api::{EndRole, Oobi, OobiOperation, Role};
 use signify_http::request::ResourcePath;
 use signify_http::transport::{Method, RequestUrl};
 
@@ -151,42 +153,8 @@ impl OobiResolution {
     }
 }
 
-/// What a finished OOBI resolution answers.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(untagged)]
-#[non_exhaustive]
-pub enum ResolvedOobi {
-    /// The key state of the controller the OOBI introduced.
-    KeyState(Box<KeyState>),
-    /// The OOBI alone, when it introduced no controller, as a schema OOBI does.
-    Url {
-        /// The resolved URL.
-        oobi: String,
-    },
-}
-
-impl ResolvedOobi {
-    /// Returns the introduced controller's key state, when the OOBI introduced one.
-    #[must_use]
-    pub fn key_state(&self) -> Option<&KeyState> {
-        match self {
-            Self::KeyState(state) => Some(state),
-            Self::Url { .. } => None,
-        }
-    }
-
-    /// Consumes the answer, returning the introduced controller's key state, if any.
-    #[must_use]
-    pub fn into_key_state(self) -> Option<KeyState> {
-        match self {
-            Self::KeyState(state) => Some(*state),
-            Self::Url { .. } => None,
-        }
-    }
-}
-
-/// The long-running operation behind [`Oobis::resolve`].
-pub type OobiResolutionOperation = Operation<OobiMetadata, ResolvedOobi>;
+/// The long-running operation behind [`Oobis::resolve`], which finishes with a [`ResolvedOobi`].
+pub type OobiResolutionOperation = OobiOperation;
 
 /// The OOBI endpoint family.
 ///
@@ -230,7 +198,8 @@ impl<'client> Oobis<'client> {
     /// The answer is a *long-running operation*, not a resolved OOBI: the agent has to fetch the
     /// URL and process whatever key event log comes back. Drive it through
     /// [`operations`](crate::endpoint::operations) or wait on it with a
-    /// [`Poller`](crate::operation::Poller).
+    /// [`Poller`](crate::operation::Poller). It finishes with a [`ResolvedOobi`]: the controller's
+    /// key state, or the URL alone when the OOBI introduced no controller, as a schema OOBI does.
     ///
     /// # Errors
     ///

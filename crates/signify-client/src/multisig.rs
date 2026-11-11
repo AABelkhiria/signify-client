@@ -169,7 +169,7 @@ use keri_protocol::said::Said;
 use keri_protocol::serialization::{Sad, SadError, SadValue};
 use keri_protocol::threshold::SigningThreshold;
 use keria_types::api::{
-    AcceptedHab, ExchangeEmbed as ApiEmbed, ExchangeRecord, GroupMember, Hab, KeyEvent, KeyState,
+    AcceptedHab, ExchangeEmbed as ApiEmbed, ExchangeRecord, GroupMember, Hab, IssuanceEvent, KeyEvent, KeyState,
     MultisigExchangeResource, RegistryInceptionRecord, ReplyRecord, Role, Threshold,
 };
 use signify_keys::acdc::ipex::{self, Disclosure, IpexEnvelope, IpexMessage, IpexRoute};
@@ -550,7 +550,8 @@ impl<'client> Multisig<'client> {
     ///
     /// Returns [`ClientError::NotAnInceptionProposal`] when the message under `proposal` is not a
     /// group inception, [`ClientError::LocalMemberNotAParticipant`] when the local member is not
-    /// among the members it names, [`ClientError::LonelyGroup`] when it is the only one, and
+    /// among the members it names, [`ClientError::LonelyGroup`] when it is the only one,
+    /// [`ClientError::Threshold`] when its signing threshold cannot be read, and
     /// whatever [`Groups::requests`](crate::endpoint::groups::Groups::requests),
     /// [`Identifiers::create`](crate::endpoint::identifiers::Identifiers::create), and
     /// [`Exchanges::send`](crate::endpoint::exchanges::Exchanges::send) return.
@@ -1157,7 +1158,7 @@ impl<'client> Multisig<'client> {
     /// # Errors
     ///
     /// Returns [`ClientError::NotAnIssuanceProposal`] when the message under `proposal` is not a
-    /// credential issuance, [`ClientError::ProposalMismatch`] when this member derives a different
+    /// credential issuance or is a backed one, [`ClientError::ProposalMismatch`] when this member derives a different
     /// credential (nothing is sent), and whatever
     /// [`Groups::requests`](crate::endpoint::groups::Groups::requests),
     /// [`Credentials::issue`](crate::endpoint::credentials::Credentials::issue), and
@@ -1177,6 +1178,11 @@ impl<'client> Multisig<'client> {
                 found: "an embed that is not a credential issuance",
             });
         };
+        if matches!(embed.iss, IssuanceEvent::Backed(_)) {
+            return Err(ClientError::NotAnIssuanceProposal {
+                found: "a backed issuance, which this client does not build",
+            });
+        }
 
         let members = self.members_of(&proposed, group_name).await?;
         let recipients = peers(&member, &members)?;
@@ -1939,7 +1945,7 @@ fn threshold_from(threshold: &Threshold) -> Result<SigningThreshold, ClientError
             serde_json::to_string(clauses).map_err(|_| ClientError::UnrepresentableNumber)?
         }
     };
-    SigningThreshold::from_sith(&sith).map_err(|_| ClientError::UnrepresentableNumber)
+    Ok(SigningThreshold::from_sith(&sith)?)
 }
 
 /// The route a group end-role authorization is proposed on.
@@ -2733,6 +2739,13 @@ mod tests {
             peers(&member, &[]),
             Err(ClientError::LocalMemberNotAParticipant { .. })
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn a_nested_threshold_is_refused_rather_than_flattened() -> Result<(), Box<dyn Error>> {
+        let nested: Threshold = serde_json::from_str(r#"[{"1/2":["1/2","1/2"]},"1/2"]"#)?;
+        assert!(matches!(threshold_from(&nested), Err(ClientError::Threshold { .. })));
         Ok(())
     }
 

@@ -1,7 +1,8 @@
 # KERIA integration observations
 
 - Source: a live KERIA deployment, driven by `crates/signify-keria-systest`
-- Binary fields: none.
+- Binary fields: a request or response body that is not UTF-8 is kept as URL-safe base64 in
+  `request_body_base64` or `response_body_base64`, and its `*_body` is `null`.
 
 Record from the repository root, against a running deployment:
 
@@ -9,6 +10,8 @@ Record from the repository root, against a running deployment:
 SIGNIFY_KERIA_PRESET=local SIGNIFY_RECORD=1 cargo test -p signify-keria-systest --features live \
     -- --ignored --test-threads=1
 ```
+
+Add `SIGNIFY_RECORD_DIR=/absolute/path` to write the recording there and leave these files untouched.
 
 ## What this is
 
@@ -43,9 +46,9 @@ Three findings are worth reading the files for. Asked for a page past the end of
 answers **`aids 100-0/4`** — a start greater than its end, which RFC 9110 forbids — so a parser that
 had enforced the rule would refuse a response deployments genuinely send. A KERIA agent reads a
 query's sequence number in **hexadecimal**: against an eleven-event log, `a` resolved and returned
-event ten while `10` and `16` ran to the deadline. And both exchange submission paths answer with an
-**operation**, so `sendFromEvents`'s declared `Promise<Exn>` is wrong — the reference contradicts
-itself about its own two endpoints, and only a deployment could say which half was right.
+event ten while `10` and `16` ran to the deadline. And this deployment answers both exchange
+submission paths with an **operation**, where `sendFromEvents` declares `Promise<Exn>`. Other agents
+answer `/exchanges` with the bare message, so `ExchangeAnswer` takes either.
 
 The deployment also serves **six** introduction URLs where the upstream `validate config` case
 deep-equals exactly three for this preset, so the reference's own assertion would refuse the

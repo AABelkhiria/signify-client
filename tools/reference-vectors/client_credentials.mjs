@@ -333,7 +333,7 @@ const mockShortfall = {
   credential_status_seal: MOCK_CREDENTIAL.status.a,
   credential_status_seal_sequence_type: typeof MOCK_CREDENTIAL.status.a.s,
   credential_status_schema_sequence_type: "string",
-  note: "the reference's own mocks do not satisfy the schema its production code casts to. `mockGetAID` carries no `icp_dt`, which `HabState` declares required, so this generator adds one — nothing derived reads it, so no recorded byte changes. `mockCredential` is missing seven of the eleven fields `Credential` declares and carries two the schema does not, and `Credentials.get` hands it to a caller as a credential anyway; that one is recorded rather than repaired, and the Rust side is shown refusing it.",
+  note: "the reference's own mocks do not satisfy the schema its production code casts to. `mockGetAID` carries no `icp_dt`, which `HabState` declares required, so this generator adds one — nothing derived reads it, so no recorded byte changes. `mockCredential` is missing seven of the eleven fields `Credential` declares and carries two the schema does not, and `Credentials.get` hands it to a caller as a credential anyway; that one is recorded rather than repaired, and the Rust side is shown refusing it. Its numeric status anchor sequence is not part of that shortfall: KERIA writes a number, whatever the schema declares.",
 };
 if (mockShortfall.identifier_record_missing.length !== 1) {
   throw new Error("`mockGetAID` now carries an `icp_dt`; drop the added field and the note with it");
@@ -353,7 +353,7 @@ const ESTABLISHMENT_ONLY = {
 /** The same record answering under a different alias than the one asked for. */
 const RENAMED_BY_AGENT = { ...PINNED_IDENTIFIER, name: "chosen-by-the-agent" };
 
-/** A credential record that does satisfy the schema, so a positive `get` has an answer. */
+/** A credential record as KERIA writes it, so a positive `get` has an answer. */
 const WELL_FORMED_CREDENTIAL = {
   sad: MOCK_CREDENTIAL.sad,
   atc: "-IABEMwcsEMUEruPXVwPCW7zmqmN8m0I3CihxolBm-RDrsJo0AAAAAAAAAAAAAAAAAAAAAAAENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW",
@@ -387,7 +387,7 @@ const WELL_FORMED_CREDENTIAL = {
     s: "0",
     d: "ENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW",
     ri: "EGK216v1yguLfex4YRFnG7k1sXRjh3OKY7QqzdKsx7df",
-    a: { s: "2", d: "EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt" },
+    a: { s: 2, d: "EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt" },
     dt: "2023-08-23T15:16:07.553000+00:00",
     et: "iss",
     ra: {},

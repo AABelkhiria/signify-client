@@ -17,14 +17,9 @@
 //!   *hexadecimal* — while the same file reads it back with a base-ten `parseInt`. So
 //!   [`QuerySequence`] makes the caller choose, and the choice is visible at the call site.
 //!
-//!   A deployment was then asked. Against a log of eleven events, a live KERIA 1.0.1
-//!   resolved `a` and returned event ten, while `10` and `16` never resolved: **it reads the
-//!   sequence number in base sixteen.** A caller who spells event ten `"10"` asks that deployment
-//!   about event 16 and waits until the deadline. The evidence is recorded in
-//!   `fixtures/keria-integration/observations/sequence_base.json` and asserted by
-//!   `signify-keria-systest`'s `sequence_base_vectors`. It does not become a default here: one
-//!   deployment is evidence about that deployment, and the choice stays with the caller — but it
-//!   is now a choice made with an answer in hand rather than in the dark.
+//!   A live KERIA, asked about event ten of an eleven-event log, resolved `a` and never resolved
+//!   `10` or `16`, so it reads the sequence number in base sixteen. That is one deployment, so
+//!   there is no default. See `fixtures/keria-integration/observations/sequence_base.json`.
 //! - **The anchor has three shapes.** The pinned unit test passes a bare SAID string, every
 //!   integration caller passes a [`Seal`], and the schema types the *response* metadata's anchor as
 //!   an `Anchor`. Only the integration shape has ever reached a live KERIA, so that is the one this
@@ -65,11 +60,8 @@ pub const PREFIX_PARAMETER: &str = "pre";
 ///
 /// # What a deployment answered
 ///
-/// A live KERIA 1.0.1, asked about event ten of an eleven-event log, resolved [`Self::Hexadecimal`]
-/// and left both decimal spellings running until the deadline — so that deployment reads base
-/// sixteen, and [`Self::Decimal`] above nine silently asks about a different event. Neither variant
-/// is removed and neither becomes a default: the observation is about one deployment, and keripy's
-/// own base-ten reader is still in the tree. See the module documentation.
+/// A live KERIA read the number in base sixteen. Neither is a default: see the module
+/// documentation.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum QuerySequence {
     /// Rendered in base ten.

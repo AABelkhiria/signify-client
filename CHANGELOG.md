@@ -6,6 +6,37 @@
 The three crates in this workspace, `signify-client`, `signify-http` and `signify-keys`, are
 released together and share a version.
 
+## [Unreleased]
+
+### Added
+
+- `signify-http`: `signed_target`, what a request signature covers.
+- `ExchangeAnswer` and `SentExchange::answer`, which read whichever shape an agent answered a sent
+  exchange with.
+- `ClientError::Threshold`, returned when a group proposal carries a signing threshold this client
+  cannot read.
+
+### Changed
+
+- `signify-http`: `Freshness` and `FreshnessError` are re-exported from `keri-http-auth`, and
+  `ResponseAuthenticationError::Freshness` replaces `Stale`, `FromTheFuture` and `UnusableClock`.
+  `Freshness` no longer implements `Hash` or `Ord`.
+- `SentExchange::operation` now returns `Option`: `None` means the agent answered with the bare
+  message and there is nothing to poll. It used to fail on such an answer.
+- `signify-client`: `ResolvedOobi` now comes from keria-types, and its `Url` variant holds the OOBI
+  metadata.
+- `keria-types` 0.2, whose changelog lists the changed shapes. A registry anchor, credential status or
+  threshold now decodes as KERIA and keripy write it.
+
+### Fixed
+
+- A request whose path holds `%2F` is signed, and its answer verified, over the path as KERIA
+  reads it, so it no longer fails with `401`.
+- A group member compares a proposed credential or revocation before signing it, and refuses a
+  backed issuance, rather than sending an event the group does not share.
+- A key state or group proposal with nested threshold weights is refused rather than failing to
+  decode, or being read as a simpler threshold.
+
 ## [0.1.0] - 2026-11-08
 
 First release.

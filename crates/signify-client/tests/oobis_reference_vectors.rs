@@ -10,7 +10,7 @@ use crate::support::{
     ADMIN, AGENT, BOOT, FIXED_MILLIS, Harness, PASSCODE, SentRequest, block_on, connected, prefix, sent,
 };
 use keri_protocol::prefix::IdentifierPrefix;
-use keria_types::api::{EndRole, OperationOutcome, Role};
+use keria_types::api::{EndRole, OobiMetadata, OperationOutcome, Role};
 use serde::Deserialize;
 use serde_json::Value;
 use signify_client::endpoint::oobis::{
@@ -411,9 +411,9 @@ fn a_resolution_that_introduces_no_controller_answers_the_oobi() -> Result<(), B
 
     assert_eq!(
         operation.outcome.response(),
-        Some(&ResolvedOobi::Url {
+        Some(&ResolvedOobi::Url(OobiMetadata {
             oobi: SCHEMA_OOBI.to_owned()
-        })
+        }))
     );
     Ok(())
 }

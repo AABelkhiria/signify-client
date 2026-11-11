@@ -42,8 +42,8 @@ use signify_http::header::{HeaderName, HeaderValue, Headers};
 use signify_http::request::{BaseUrl, MediaType, ResourcePath};
 use signify_http::retry::Clock;
 use signify_http::signature::authentication::{RequestSigner, ResponseVerifier};
-use signify_http::signature::input::{RequestTarget, SIGNIFY_RESOURCE_HEADER_NAME};
-use signify_http::signature::transport::{Freshness, ResponseAuthenticator, SigningTransport};
+use signify_http::signature::input::SIGNIFY_RESOURCE_HEADER_NAME;
+use signify_http::signature::transport::{Freshness, ResponseAuthenticator, SigningTransport, signed_target};
 use signify_http::transport::{Method, Request, RequestUrl, Response, StatusCode, Transport};
 use signify_keys::controller::{Agent, Controller, ControllerOptions, PasscodeRotation, ReEncryptedKeyState};
 use signify_keys::manager::{KeeperFactory, salt_from_passcode};
@@ -666,7 +666,8 @@ impl ConnectedClient {
     /// This is the reference's `createSignedRequest`, and it is the one signing path that does not
     /// use the controller's key: the identifier is looked up by alias, its keeper's first signer
     /// signs, and the identifier's own prefix — not the controller's — is stamped as
-    /// `Signify-Resource`. The signature covers the *external* URL's path.
+    /// `Signify-Resource`. The signature covers the *external* URL's path, percent-decoded and
+    /// encoded again, so `%2F` is signed as `/`.
     ///
     /// The request is taken by value and a new one returned, where the reference mutates the
     /// caller's own options object in place.
@@ -700,10 +701,10 @@ impl ConnectedClient {
         Ok(signing.sign_request(&request)?)
     }
 
-    /// Sets how old a response signature may be.
+    /// Sets how far a response signature's time may be from this machine's clock.
     ///
-    /// The reference checks freshness nowhere at all; the default window closes that, and
-    /// [`Freshness::Ignore`] reproduces the reference exactly.
+    /// The default allows five minutes behind and one minute ahead; [`Freshness::Ignore`] turns the
+    /// check off, as the reference has it.
     #[must_use]
     pub fn with_freshness(mut self, freshness: Freshness) -> Self {
         self.authenticator = self.authenticator.with_freshness(freshness);
@@ -733,12 +734,9 @@ impl ConnectedClient {
         }
         let built = builder.build()?;
 
-        // The reference strips the query before signing and verifying alike, so the same target
-        // serves both halves.
-        let target = RequestTarget::new(built.method().as_str(), built.url().path()).map_err(|source| {
-            ClientError::Authentication {
-                source: Box::new(source.into()),
-            }
+        // The agent signs its answer over the target it verified.
+        let target = signed_target(&built).map_err(|source| ClientError::Authentication {
+            source: Box::new(source.into()),
         })?;
 
         let response = self.signing.execute(built).await?;

@@ -286,7 +286,7 @@
         "d": "ENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW",
         "ri": "EGK216v1yguLfex4YRFnG7k1sXRjh3OKY7QqzdKsx7df",
         "a": {
-          "s": "2",
+          "s": 2,
           "d": "EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt"
         },
         "dt": "2023-08-23T15:16:07.553000+00:00",
@@ -409,7 +409,7 @@
       },
       "credential_status_seal_sequence_type": "number",
       "credential_status_schema_sequence_type": "string",
-      "note": "the reference's own mocks do not satisfy the schema its production code casts to. `mockGetAID` carries no `icp_dt`, which `HabState` declares required, so this generator adds one — nothing derived reads it, so no recorded byte changes. `mockCredential` is missing seven of the eleven fields `Credential` declares and carries two the schema does not, and `Credentials.get` hands it to a caller as a credential anyway; that one is recorded rather than repaired, and the Rust side is shown refusing it."
+      "note": "the reference's own mocks do not satisfy the schema its production code casts to. `mockGetAID` carries no `icp_dt`, which `HabState` declares required, so this generator adds one — nothing derived reads it, so no recorded byte changes. `mockCredential` is missing seven of the eleven fields `Credential` declares and carries two the schema does not, and `Credentials.get` hands it to a caller as a credential anyway; that one is recorded rather than repaired, and the Rust side is shown refusing it. Its numeric status anchor sequence is not part of that shortfall: KERIA writes a number, whatever the schema declares."
     },
     "note": "the records every lookup answers with. The identifier is the reference's own `mockGetAID` with `icp_dt` added; its sealed salt is masked as `<SXLT>` and recorded by what it opens to, because a fresh ephemeral key seals it every run, so the Rust side seals that salt again with the same controller key before reloading a keeper from the record."
   },
@@ -524,7 +524,7 @@
           "d": "ENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW",
           "ri": "EGK216v1yguLfex4YRFnG7k1sXRjh3OKY7QqzdKsx7df",
           "a": {
-            "s": "2",
+            "s": 2,
             "d": "EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt"
           },
           "dt": "2023-08-23T15:16:07.553000+00:00",
@@ -613,7 +613,7 @@
           "d": "ENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW",
           "ri": "EGK216v1yguLfex4YRFnG7k1sXRjh3OKY7QqzdKsx7df",
           "a": {
-            "s": "2",
+            "s": 2,
             "d": "EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt"
           },
           "dt": "2023-08-23T15:16:07.553000+00:00",
@@ -657,7 +657,7 @@
       },
       "requests": 1,
       "answer": {},
-      "result": "{\"sad\":{\"v\":\"ACDC10JSON000197_\",\"d\":\"EMwcsEMUEruPXVwPCW7zmqmN8m0I3CihxolBm-RDrsJo\",\"i\":\"EMQQpnSkgfUOgWdzQTWfrgiVHKIDAhvAZIPQ6z3EAfz1\",\"ri\":\"EGK216v1yguLfex4YRFnG7k1sXRjh3OKY7QqzdKsx7df\",\"s\":\"EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao\",\"a\":{\"d\":\"EK0GOjijKd8_RLYz9qDuuG29YbbXjU8yJuTQanf07b6P\",\"i\":\"EKvn1M6shPLnXTb47bugVJblKMuWC0TcLIePP8p98Bby\",\"dt\":\"2023-08-23T15:16:07.553000+00:00\",\"LEI\":\"5493001KJTIIGC8Y1R17\"}},\"atc\":\"-IABEMwcsEMUEruPXVwPCW7zmqmN8m0I3CihxolBm-RDrsJo0AAAAAAAAAAAAAAAAAAAAAAAENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW\",\"iss\":{\"v\":\"KERI10JSON0000ed_\",\"t\":\"iss\",\"d\":\"ENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW\",\"i\":\"EMwcsEMUEruPXVwPCW7zmqmN8m0I3CihxolBm-RDrsJo\",\"s\":\"0\",\"ri\":\"EGK216v1yguLfex4YRFnG7k1sXRjh3OKY7QqzdKsx7df\",\"dt\":\"2023-08-23T15:16:07.553000+00:00\"},\"issatc\":\"-VAS-GAB0AAAAAAAAAAAAAAAAAAAAAACEIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt\",\"pre\":\"EMQQpnSkgfUOgWdzQTWfrgiVHKIDAhvAZIPQ6z3EAfz1\",\"schema\":{\"$id\":\"EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao\",\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"title\":\"Qualified vLEI Issuer Credential\",\"description\":\"A vLEI Credential issued by GLEIF to Qualified vLEI Issuers\",\"type\":\"object\",\"credentialType\":\"QualifiedvLEIIssuervLEICredential\",\"version\":\"1.0.0\",\"properties\":{\"LEI\":{\"type\":\"string\"}},\"additionalProperties\":false,\"required\":[\"i\",\"ri\",\"s\",\"d\"]},\"chains\":[],\"status\":{\"vn\":[1,0],\"i\":\"EMwcsEMUEruPXVwPCW7zmqmN8m0I3CihxolBm-RDrsJo\",\"s\":\"0\",\"d\":\"ENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW\",\"ri\":\"EGK216v1yguLfex4YRFnG7k1sXRjh3OKY7QqzdKsx7df\",\"a\":{\"s\":\"2\",\"d\":\"EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt\"},\"dt\":\"2023-08-23T15:16:07.553000+00:00\",\"et\":\"iss\",\"ra\":{}},\"anchor\":{\"pre\":\"EMQQpnSkgfUOgWdzQTWfrgiVHKIDAhvAZIPQ6z3EAfz1\",\"sn\":2,\"d\":\"EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt\"},\"anc\":{\"v\":\"KERI10JSON0000cb_\",\"t\":\"ixn\",\"d\":\"EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt\",\"i\":\"EMQQpnSkgfUOgWdzQTWfrgiVHKIDAhvAZIPQ6z3EAfz1\",\"s\":\"2\",\"p\":\"EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt\",\"a\":[{\"i\":\"EMwcsEMUEruPXVwPCW7zmqmN8m0I3CihxolBm-RDrsJo\",\"s\":\"0\",\"d\":\"ENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW\"}]},\"ancatc\":[\"-AABAAB6a1p98ULvzM8vRvZUEc6RGRQmwVXAJ7T-vfQvXvOw\"]}",
+      "result": "{\"sad\":{\"v\":\"ACDC10JSON000197_\",\"d\":\"EMwcsEMUEruPXVwPCW7zmqmN8m0I3CihxolBm-RDrsJo\",\"i\":\"EMQQpnSkgfUOgWdzQTWfrgiVHKIDAhvAZIPQ6z3EAfz1\",\"ri\":\"EGK216v1yguLfex4YRFnG7k1sXRjh3OKY7QqzdKsx7df\",\"s\":\"EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao\",\"a\":{\"d\":\"EK0GOjijKd8_RLYz9qDuuG29YbbXjU8yJuTQanf07b6P\",\"i\":\"EKvn1M6shPLnXTb47bugVJblKMuWC0TcLIePP8p98Bby\",\"dt\":\"2023-08-23T15:16:07.553000+00:00\",\"LEI\":\"5493001KJTIIGC8Y1R17\"}},\"atc\":\"-IABEMwcsEMUEruPXVwPCW7zmqmN8m0I3CihxolBm-RDrsJo0AAAAAAAAAAAAAAAAAAAAAAAENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW\",\"iss\":{\"v\":\"KERI10JSON0000ed_\",\"t\":\"iss\",\"d\":\"ENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW\",\"i\":\"EMwcsEMUEruPXVwPCW7zmqmN8m0I3CihxolBm-RDrsJo\",\"s\":\"0\",\"ri\":\"EGK216v1yguLfex4YRFnG7k1sXRjh3OKY7QqzdKsx7df\",\"dt\":\"2023-08-23T15:16:07.553000+00:00\"},\"issatc\":\"-VAS-GAB0AAAAAAAAAAAAAAAAAAAAAACEIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt\",\"pre\":\"EMQQpnSkgfUOgWdzQTWfrgiVHKIDAhvAZIPQ6z3EAfz1\",\"schema\":{\"$id\":\"EBfdlu8R27Fbx-ehrqwImnK-8Cm79sqbAQ4MmvEAYqao\",\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"title\":\"Qualified vLEI Issuer Credential\",\"description\":\"A vLEI Credential issued by GLEIF to Qualified vLEI Issuers\",\"type\":\"object\",\"credentialType\":\"QualifiedvLEIIssuervLEICredential\",\"version\":\"1.0.0\",\"properties\":{\"LEI\":{\"type\":\"string\"}},\"additionalProperties\":false,\"required\":[\"i\",\"ri\",\"s\",\"d\"]},\"chains\":[],\"status\":{\"vn\":[1,0],\"i\":\"EMwcsEMUEruPXVwPCW7zmqmN8m0I3CihxolBm-RDrsJo\",\"s\":\"0\",\"d\":\"ENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW\",\"ri\":\"EGK216v1yguLfex4YRFnG7k1sXRjh3OKY7QqzdKsx7df\",\"a\":{\"s\":2,\"d\":\"EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt\"},\"dt\":\"2023-08-23T15:16:07.553000+00:00\",\"et\":\"iss\",\"ra\":{}},\"anchor\":{\"pre\":\"EMQQpnSkgfUOgWdzQTWfrgiVHKIDAhvAZIPQ6z3EAfz1\",\"sn\":2,\"d\":\"EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt\"},\"anc\":{\"v\":\"KERI10JSON0000cb_\",\"t\":\"ixn\",\"d\":\"EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt\",\"i\":\"EMQQpnSkgfUOgWdzQTWfrgiVHKIDAhvAZIPQ6z3EAfz1\",\"s\":\"2\",\"p\":\"EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt\",\"a\":[{\"i\":\"EMwcsEMUEruPXVwPCW7zmqmN8m0I3CihxolBm-RDrsJo\",\"s\":\"0\",\"d\":\"ENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW\"}]},\"ancatc\":[\"-AABAAB6a1p98ULvzM8vRvZUEc6RGRQmwVXAJ7T-vfQvXvOw\"]}",
       "error": null
     },
     {
@@ -800,7 +800,7 @@
         "d": "ENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW",
         "ri": "EGK216v1yguLfex4YRFnG7k1sXRjh3OKY7QqzdKsx7df",
         "a": {
-          "s": "2",
+          "s": 2,
           "d": "EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt"
         },
         "dt": "2023-08-23T15:16:07.553000+00:00",
@@ -817,7 +817,7 @@
         "d": "ENf3IEYwYtFmlq5ZzoI-zFzeR7E3ZNRN2YH_0KAFbdJW",
         "ri": "EGK216v1yguLfex4YRFnG7k1sXRjh3OKY7QqzdKsx7df",
         "a": {
-          "s": "2",
+          "s": 2,
           "d": "EIpgyKVF0z0Pcn2_HgbWhEKmJhOXFeD4SA62SrxYXOLt"
         },
         "dt": "2023-08-23T15:16:07.553000+00:00",
@@ -1418,7 +1418,7 @@
         },
         "credential_status_seal_sequence_type": "number",
         "credential_status_schema_sequence_type": "string",
-        "note": "the reference's own mocks do not satisfy the schema its production code casts to. `mockGetAID` carries no `icp_dt`, which `HabState` declares required, so this generator adds one — nothing derived reads it, so no recorded byte changes. `mockCredential` is missing seven of the eleven fields `Credential` declares and carries two the schema does not, and `Credentials.get` hands it to a caller as a credential anyway; that one is recorded rather than repaired, and the Rust side is shown refusing it."
+        "note": "the reference's own mocks do not satisfy the schema its production code casts to. `mockGetAID` carries no `icp_dt`, which `HabState` declares required, so this generator adds one — nothing derived reads it, so no recorded byte changes. `mockCredential` is missing seven of the eleven fields `Credential` declares and carries two the schema does not, and `Credentials.get` hands it to a caller as a credential anyway; that one is recorded rather than repaired, and the Rust side is shown refusing it. Its numeric status anchor sequence is not part of that shortfall: KERIA writes a number, whatever the schema declares."
       },
       "schema": "Credential: { sad: | components['schemas']['ACDC_V_1'] | components['schemas']['ACDC_V_2']; atc: string; iss: components['schemas']['IssEvent']; issatc: string; pre: string; schema: components['schemas']['Schema']; chains: { [key: string]: unknown; }[]; status: components['schemas']['CredentialState']; anchor: components['schemas']['Anchor']; anc: components['schemas']['KeyEvent']; ancatc: string[]; };",
       "recorded_answer": {

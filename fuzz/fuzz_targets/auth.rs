@@ -43,9 +43,7 @@ fn is_expected(error: &ResponseAuthenticationError) -> bool {
         ResponseAuthenticationError::MissingResource
             | ResponseAuthenticationError::UnexpectedResource { .. }
             | ResponseAuthenticationError::Signature { .. }
-            | ResponseAuthenticationError::Stale { .. }
-            | ResponseAuthenticationError::FromTheFuture { .. }
-            | ResponseAuthenticationError::UnusableClock
+            | ResponseAuthenticationError::Freshness { .. }
     )
 }
 

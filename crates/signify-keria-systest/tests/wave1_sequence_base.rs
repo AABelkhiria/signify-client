@@ -17,6 +17,7 @@ use keria_types::api::Role;
 use serde::Serialize;
 use signify_client::endpoint::key_states::{KeyStateQuery, QuerySequence};
 use signify_client::endpoint::oobis::OobiResolution;
+use signify_client::error::ClientError;
 use signify_http::transport::RequestUrl;
 use signify_keria_systest::{Environment, connect, record, recorder};
 use signify_keys::identifier::{CreateAlgorithm, CreateIdentifierRequest};
@@ -33,7 +34,17 @@ struct Attempt {
     asks_about: u64,
     completed: bool,
     answered_sequence: Option<String>,
+    /// Why it failed, without the operation name, attempt count or elapsed time.
     error: Option<String>,
+}
+
+/// Describes a failure without the operation name, attempt count or elapsed time a polling error carries.
+fn failure(error: &ClientError) -> String {
+    match error {
+        ClientError::PollingStopped { limit, .. } => format!("still running when {limit}"),
+        ClientError::OperationPending { .. } => "still running".to_owned(),
+        other => other.to_string(),
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -198,7 +209,7 @@ async fn which_base_a_deployment_reads_a_sequence_number_in() -> Result<(), Box<
                     asks_about: 0,
                     completed: false,
                     answered_sequence: None,
-                    error: Some(error.to_string()),
+                    error: Some(failure(&error)),
                 },
             },
             Err(error) => Attempt {
@@ -207,7 +218,7 @@ async fn which_base_a_deployment_reads_a_sequence_number_in() -> Result<(), Box<
                 asks_about: 0,
                 completed: false,
                 answered_sequence: None,
-                error: Some(error.to_string()),
+                error: Some(failure(&error)),
             },
         };
         attempts.push(attempt);

@@ -213,10 +213,10 @@ impl<'client> Groups<'client> {
     /// `alias` names the group identifier the proposal is posted under. The message is the exchange
     /// family's, already built and signed by the member's own keeper.
     ///
-    /// The body carries no topic and no recipient list, which is what the reference sends: the
-    /// agent works both out from the message's own route. That is the difference from
-    /// [`Exchanges::send_signed`](crate::endpoint::exchanges::Exchanges::send_signed), which posts
-    /// the same message to a different address with both.
+    /// The body carries no topic and no recipient list: the agent sends it to the group's other
+    /// signing members under the `multisig` topic.
+    ///
+    /// `Ok` means the agent took the message, not that it was delivered: see [`SentExchange`].
     ///
     /// # Errors
     ///

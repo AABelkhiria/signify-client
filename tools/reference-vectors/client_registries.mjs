@@ -498,7 +498,7 @@ const REGISTRY_OPERATION = {
   metadata: {
     pre: ORDINARY.prefix,
     depends: { name: `witness.${ORDINARY.prefix}.1`, metadata: { pre: ORDINARY.prefix, sn: 1 }, done: false },
-    anchor: { pre: ORDINARY.prefix, sn: 1, d: "EANCHOR" },
+    anchor: { i: ORDINARY.prefix, s: "1", d: "EANCHOR" },
   },
   done: false,
 };

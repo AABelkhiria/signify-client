@@ -93,7 +93,7 @@ Every one of the twelve calls **succeeds** upstream.
   declares `Promise<GroupOperation>`, for two writes under one resource — the disagreement the
   `client-exchanges` fixture recorded between `sendFromEvents` and `Ipex.submit*`, now inside a
   single class. **`join` is decoded as the operation it declares; `send_request` reuses
-  `SentExchange`**, and the open question of which shape KERIA answers covers this path too.
+  `SentExchange`**, because an agent answers this path with the bare message.
 - **A join may name no members.** Empty `smids` asks the agent to rotate a group into having no
   signers. **Refused here** — while an empty `rmids` is allowed, because `Identifiers.rotate`
   writes one for a single-signature identifier.

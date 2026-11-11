@@ -21,7 +21,7 @@ struct Captured {
     challenges_before: Option<usize>,
     response_exn: String,
     response_said: String,
-    response_operation_born_done: bool,
+    response_operation_born_done: Option<bool>,
     verified_said: String,
     challenge_after_words: usize,
     challenge_after_authenticated: Option<bool>,
@@ -69,7 +69,8 @@ fn the_recording_is_the_whole_scenario() -> Result<(), Box<dyn Error>> {
     assert_ne!(captured.alice_prefix, captured.bob_prefix);
 
     assert_eq!(captured.challenges_before, Some(0));
-    assert!(captured.response_operation_born_done);
+    // None: the agent answered with the message, so there was nothing to wait for.
+    assert!(captured.response_operation_born_done.unwrap_or(true));
     assert_eq!(captured.alice_operations_remaining, 0);
     assert_eq!(captured.bob_operations_remaining, 0);
     Ok(())

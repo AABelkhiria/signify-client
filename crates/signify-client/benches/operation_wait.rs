@@ -26,7 +26,7 @@ use signify_http::retry::Jitter;
 
 /// A registry operation's metadata, which is the one family that always names a dependency.
 const REGISTRY_METADATA: &str =
-    r#"{"pre":"EPRE","depends":{"name":"witness.EABC.0","done":false},"anchor":{"pre":"EPRE","sn":0,"d":"EANCHOR"}}"#;
+    r#"{"pre":"EPRE","depends":{"name":"witness.EABC.0","done":false},"anchor":{"i":"EPRE","s":"0","d":"EANCHOR"}}"#;
 
 /// An OOBI resolution's metadata, which never names one.
 const OOBI_METADATA: &str =
