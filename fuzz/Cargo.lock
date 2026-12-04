@@ -410,12 +410,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "keri-http-auth"
-version = "0.2.0"
+name = "keri-http"
+version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "759aec5f4f69b3bfc650f07fbe19fe0b839cf7fe6cb9b4ee037d9291249b5c21"
+checksum = "b03df567d62c30217c2e8f8064d91d831d52cfb25196bb7c3d385518f73df962"
+
+[[package]]
+name = "keri-http-auth"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f317aca1c7f1d4dcba6c715befe9c6f1f5396326502f5f47ffcee69c100a5705"
 dependencies = [
  "keri-cesr",
+ "keri-http",
 ]
 
 [[package]]

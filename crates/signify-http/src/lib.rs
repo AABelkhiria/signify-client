@@ -2,8 +2,8 @@
 
 #![forbid(unsafe_code)]
 
-/// Validated HTTP header names, values, and collections, from keri-http-auth.
-pub use keri_http_auth::header;
+/// Validated HTTP header names, values, and collections, from keri-http.
+pub use keri_http_auth::keri_http::header;
 pub mod request;
 pub mod response;
 pub mod retry;

@@ -21,6 +21,8 @@ released together and share a version.
 - `signify-http`: `Freshness` and `FreshnessError` are re-exported from `keri-http-auth`, and
   `ResponseAuthenticationError::Freshness` replaces `Stale`, `FromTheFuture` and `UnusableClock`.
   `Freshness` no longer implements `Hash` or `Ord`.
+- `keri-http-auth` 0.3: `signify_http::header` now re-exports the header types of `keri-http`, and a
+  header value may be up to 64 KiB.
 - `SentExchange::operation` now returns `Option`: `None` means the agent answered with the bare
   message and there is nothing to poll. It used to fail on such an answer.
 - `signify-client`: `ResolvedOobi` now comes from keria-types, and its `Url` variant holds the OOBI
