@@ -427,9 +427,9 @@ dependencies = [
 
 [[package]]
 name = "keri-protocol"
-version = "0.2.0"
+version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ee71975cf4ac02e9e9360a57a1d145bd6d3f1bb9ac286970e9f3d8ed2526f131"
+checksum = "65fafda3a3d37badec238f96d0853b3ff67204e6447fe77946c7957bfcc9f1e3"
 dependencies = [
  "keri-cesr",
  "serde_json",
