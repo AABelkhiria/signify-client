@@ -1,0 +1,908 @@
+//! Exact identifier-endpoint vectors recorded from the pinned reference's own `Identifier`.
+//!
+//! Every request rebuilt through a connected client and compared byte for byte, signatures included.
+
+use std::error::Error;
+
+use crate::support::{
+    ADMIN, AGENT, BOOT, FIXED_MILLIS, Harness, PASSCODE, SentRequest, block_on, connected, mask_sealed, reseal, sent,
+};
+use keri_cesr::crypto::salt::SecurityTier;
+use keri_cesr::crypto::verifier::KeyTransferability;
+use keri_protocol::event::Timestamp;
+use keri_protocol::prefix::IdentifierPrefix;
+use keri_protocol::serialization::Sad;
+use keria_types::api::{AcceptedHab, Hab, Role};
+use serde::Deserialize;
+use serde_json::Value;
+use signify_client::endpoint::identifiers::{
+    END_ROLES_SEGMENT, EVENTS_SEGMENT, IDENTIFIER_RANGE_UNIT, IdentifierUpdate, LOCATION_SCHEMES_SEGMENT,
+    LocationSchemeRequest, MEMBERS_SEGMENT,
+};
+use signify_client::error::ClientError;
+use signify_http::request::ItemRange;
+use signify_http::transport::{Method, Request};
+use signify_keys::identifier::{CreateAlgorithm, CreateIdentifierRequest, RotateIdentifierRequest};
+use signify_keys::manager::DerivationCost;
+
+const REFERENCE_SHA: &str = "91a04a5edd804425f42be75ffbf034f8d14e5cb2";
+
+const MULTISIG_PASSCODE: &str = "0123456789lmnopqrstuv";
+const DELEGATOR: &str = "EAKCxMOuoRzREVHsHCkLilBrUXTvyenBiuM2QtV8BB0C";
+const STAMP: &str = "2021-06-27T21:26:21.233257+00:00";
+
+// --- Fixture model ---
+#[derive(Debug, Deserialize)]
+struct Fixture {
+    schema_version: u8,
+    upstream: String,
+    reference_sha: String,
+    generated_on: String,
+    sources: Vec<String>,
+    provenance: Provenance,
+    declarations: Declarations,
+    calls: Vec<Call>,
+    group_creation: GroupCreation,
+    randy_shape: RandyShape,
+    randy_reload_shape: RandyReloadShape,
+    signed_request: SignedRequest,
+    reference_quirks: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct Provenance {
+    bran: String,
+    multisig_bran: String,
+    member_two_bran: String,
+    admin_url: String,
+    boot_url: String,
+    stamp: String,
+    delegator: String,
+    witnesses: Vec<String>,
+    fixed_clock_ms: u64,
+    note: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct Declarations {
+    list_range_header: String,
+    list_defaults: Vec<String>,
+    list_result: String,
+    get_path: String,
+    update_path: String,
+    create_body: String,
+    create_pidx_increment: String,
+    interact_path: String,
+    rotate_body: String,
+    end_role_path: String,
+    loc_scheme_path: String,
+    members_path: String,
+    event_result_members: Vec<String>,
+    signed_request_resource: String,
+    signed_request_signer: String,
+    salty_parameters: String,
+    randy_parameters: String,
+    group_parameters: String,
+    reloaded_randy_transferability: String,
+    notes: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct Call {
+    name: String,
+    note: String,
+    request: Option<RecordedRequest>,
+    requests: usize,
+    pidx_after: u32,
+    result: Value,
+    error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RecordedRequest {
+    path: String,
+    method: String,
+    headers: Vec<RecordedHeader>,
+    body: Option<String>,
+    #[serde(default)]
+    sxlt_opens_to: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RecordedHeader {
+    name: String,
+    value: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct GroupCreation {
+    members: GroupMembers,
+    note: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct GroupMembers {
+    member1: Value,
+    member2: Value,
+    member3: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct RandyShape {
+    path: String,
+    method: String,
+    randy_fields: Vec<String>,
+    prxs_count: usize,
+    nxts_count: usize,
+    sig_count: usize,
+    note: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RandyReloadShape {
+    randy_fields: Vec<String>,
+    randy_transferable: bool,
+    prefix_code: String,
+    note: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct SignedRequest {
+    controller_prefix: String,
+    agent_prefix: String,
+    identifier: Value,
+    identifier_signing_key: String,
+    lookup_path: String,
+    post: SignedForm,
+    get: SignedForm,
+    fixed_clock_ms: u64,
+    note: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct SignedForm {
+    url: String,
+    method: String,
+    headers: Vec<RecordedHeader>,
+    note: String,
+}
+
+fn fixture() -> Result<Fixture, Box<dyn Error>> {
+    crate::support::fixture("client-identifiers")
+}
+
+fn call<'a>(fixture: &'a Fixture, name: &str) -> Result<&'a Call, Box<dyn Error>> {
+    fixture
+        .calls
+        .iter()
+        .find(|entry| entry.name == name)
+        .ok_or_else(|| format!("no recorded call {name}").into())
+}
+
+fn request_of<'a>(fixture: &'a Fixture, name: &str) -> Result<&'a RecordedRequest, Box<dyn Error>> {
+    call(fixture, name)?
+        .request
+        .as_ref()
+        .ok_or_else(|| format!("call {name} recorded no request").into())
+}
+
+fn assert_body(sent: Option<&str>, recorded: &RecordedRequest, passcode: &str) -> Result<(), Box<dyn Error>> {
+    let expected = recorded.body.as_deref().ok_or("the recorded request carried no body")?;
+    let actual = sent.ok_or("the sent request carried no body")?;
+    let (masked, opened) = mask_sealed(actual, passcode)?;
+    assert_eq!(masked, expected);
+    assert_eq!(opened, recorded.sxlt_opens_to);
+    Ok(())
+}
+
+fn record_document(fixture: &Fixture) -> Result<Vec<u8>, Box<dyn Error>> {
+    reseal(&fixture.signed_request.identifier, PASSCODE)
+}
+
+// --- Manifest and provenance ---
+#[test]
+fn the_manifest_matches_the_pinned_reference() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    assert_eq!(fixture.schema_version, 1);
+    assert_eq!(fixture.reference_sha, REFERENCE_SHA);
+    assert!(fixture.upstream.contains("WebOfTrust/signify-ts"));
+    assert_ne!(fixture.generated_on, "");
+    assert!(fixture.sources.iter().any(|source| source.ends_with("aiding.ts")));
+    assert!(fixture.sources.iter().any(|source| source.ends_with("clienting.ts")));
+    assert_eq!(fixture.provenance.bran, PASSCODE);
+    assert_eq!(fixture.provenance.multisig_bran, MULTISIG_PASSCODE);
+    assert_eq!(fixture.provenance.member_two_bran, "abcdefghijk0123456789");
+    assert_eq!(fixture.provenance.admin_url, ADMIN);
+    assert_eq!(fixture.provenance.boot_url, BOOT);
+    assert_eq!(fixture.provenance.stamp, STAMP);
+    assert_eq!(fixture.provenance.delegator, DELEGATOR);
+    assert_eq!(fixture.provenance.witnesses.len(), 3);
+    assert_eq!(fixture.provenance.fixed_clock_ms, FIXED_MILLIS);
+    assert!(fixture.provenance.note.contains("PUBLIC TEST MATERIAL"));
+    assert_eq!(fixture.calls.len(), 24);
+    for entry in &fixture.calls {
+        assert!(!entry.note.is_empty(), "call {} records no note", entry.name);
+    }
+    assert_ne!(fixture.group_creation.note, "");
+    assert_ne!(fixture.randy_shape.note, "");
+    assert_ne!(fixture.randy_reload_shape.note, "");
+    assert_ne!(fixture.signed_request.note, "");
+    Ok(())
+}
+
+#[test]
+fn the_ported_declarations_are_the_references_own() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let declarations = &fixture.declarations;
+
+    assert!(declarations.list_range_header.contains(IDENTIFIER_RANGE_UNIT));
+    assert!(declarations.list_range_header.contains("Range"));
+    assert_eq!(declarations.list_defaults, ["start: number = 0", "end: number = 24"]);
+    assert_eq!(ItemRange::DEFAULT.start(), 0);
+    assert_eq!(ItemRange::DEFAULT.end(), 24);
+    assert!(declarations.list_result.contains("parseRangeHeaders"));
+
+    assert!(declarations.get_path.contains("encodeURIComponent"));
+    assert!(declarations.update_path.contains("encodeURIComponent"));
+    for raw in [
+        &declarations.interact_path,
+        &declarations.end_role_path,
+        &declarations.loc_scheme_path,
+        &declarations.members_path,
+    ] {
+        assert!(!raw.contains("encodeURIComponent"), "{raw} unexpectedly encodes");
+        assert!(raw.contains("'/identifiers/' + name"));
+    }
+    assert!(declarations.interact_path.contains(EVENTS_SEGMENT));
+    assert!(declarations.end_role_path.contains(END_ROLES_SEGMENT));
+    assert!(declarations.loc_scheme_path.contains(LOCATION_SCHEMES_SEGMENT));
+    assert!(declarations.members_path.contains(MEMBERS_SEGMENT));
+
+    for label in ["name:", "icp:", "sigs:", "proxy:", "smids:", "rmids:"] {
+        assert!(declarations.create_body.contains(label), "create body lacks {label}");
+    }
+    assert!(!declarations.rotate_body.contains("proxy:"));
+    assert!(declarations.rotate_body.contains("rot:"));
+    assert!(declarations.create_pidx_increment.contains("pidx + 1"));
+
+    assert!(
+        declarations
+            .salty_parameters
+            .contains("sxlt: this.sxlt, pidx: this.pidx, kidx: this.kidx, stem: this.stem, tier: this.tier")
+    );
+    assert!(
+        declarations
+            .randy_parameters
+            .contains("nxts: this.nxts, prxs: this.prxs, transferable: this.transferable")
+    );
+    assert!(declarations.group_parameters.contains("mhab: this.mhab"));
+    assert!(declarations.reloaded_randy_transferability.contains("aid['prefix']"));
+
+    assert!(declarations.event_result_members.iter().any(|member| member == "op"));
+    assert!(declarations.signed_request_resource.contains("Signify-Resource"));
+    assert!(declarations.signed_request_signer.contains("keeper.signers[0]"));
+    assert!(declarations.notes.is_object());
+    Ok(())
+}
+
+#[test]
+fn every_recorded_divergence_names_its_reason_and_its_rust_decision() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let quirks = fixture
+        .reference_quirks
+        .as_object()
+        .ok_or("the recorded divergences are not an object")?;
+    assert_eq!(quirks.len(), 13);
+    for (name, quirk) in quirks {
+        let entry = quirk.as_object().ok_or("a divergence is not an object")?;
+        for label in ["note", "rust_decision"] {
+            assert!(
+                entry
+                    .get(label)
+                    .and_then(Value::as_str)
+                    .is_some_and(|text| !text.is_empty()),
+                "divergence {name} records no {label}"
+            );
+        }
+    }
+    Ok(())
+}
+
+// --- Reads ---
+#[test]
+fn a_listing_sends_the_recorded_range_and_reads_the_window_back() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+
+    for (name, window) in [
+        ("list_default", ItemRange::DEFAULT),
+        ("list_explicit_range", ItemRange::new(2, 5)?),
+    ] {
+        let recorded = request_of(&fixture, name)?;
+        let Harness { client, transport, .. } = connected(&[b"[]"])?;
+        let _ = block_on(client.identifiers().list(window));
+        let SentRequest { path, method, body, .. } = sent(&transport, 0)?;
+        assert_eq!(path, recorded.path);
+        assert_eq!(method, recorded.method);
+        assert_eq!(body, None, "a listing sends no body, as upstream");
+
+        let expected = recorded
+            .headers
+            .iter()
+            .find(|header| header.name.eq_ignore_ascii_case("range"))
+            .ok_or("no recorded range header")?;
+        let requests = transport.requests();
+        let request = requests.get(2).ok_or("no endpoint request")?;
+        assert_eq!(request.header("range"), Some(expected.value.as_str()));
+    }
+    Ok(())
+}
+
+#[test]
+fn an_absent_content_range_is_told_apart_from_an_empty_one() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let recorded = call(&fixture, "list_without_content_range")?;
+    assert_eq!(recorded.result.get("total"), Some(&Value::from(0)));
+    assert_eq!(
+        recorded.result.get("aids").and_then(Value::as_array).map(Vec::len),
+        Some(2)
+    );
+
+    let Harness { client, transport, .. } = connected(&[b"[]"])?;
+    let listing = block_on(client.identifiers().list(ItemRange::DEFAULT))?;
+    assert!(listing.window.is_none(), "an unreported window is not a zero one");
+    assert_eq!(listing.identifiers, [] as [Hab; 0]);
+    assert_eq!(
+        sent(&transport, 0)?.path,
+        recorded.request.as_ref().map_or("", |r| &r.path)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_get_addresses_the_recorded_path_and_encodes_its_name() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let document = record_document(&fixture)?;
+
+    let plain = request_of(&fixture, "get")?;
+    let Harness { client, transport, .. } = connected(&[&document])?;
+    let record = block_on(client.identifiers().get("aid1"))?;
+    assert_eq!(sent(&transport, 0)?.path, plain.path);
+    assert_eq!(
+        Some(record.common.prefix.as_str()),
+        call(&fixture, "get")?.result.get("prefix").and_then(Value::as_str)
+    );
+
+    let encoded = request_of(&fixture, "get_name_needing_encoding")?;
+    let Harness { client, transport, .. } = connected(&[&document])?;
+    let _ = block_on(client.identifiers().get("a name with ñ!"));
+    // KERIA verifies the `!` escaped, which the reference does not send.
+    assert_eq!(encoded.path, "/identifiers/a%20name%20with%20%C3%B1!");
+    assert_eq!(sent(&transport, 0)?.path, encoded.path.replace('!', "%21"));
+    Ok(())
+}
+
+#[test]
+fn a_pending_group_is_refused_by_get_and_returned_by_get_any() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let refused = call(&fixture, "get_pending_refused")?;
+    assert_eq!(refused.error.as_deref(), Some("No key state for identifier group1"));
+
+    let mut document: Value = serde_json::from_slice(&record_document(&fixture)?)?;
+    if let Some(fields) = document.as_object_mut() {
+        fields.remove("state");
+        fields.insert("name".to_owned(), Value::String("group1".to_owned()));
+    }
+    let body = serde_json::to_vec(&document)?;
+
+    let Harness { client, transport, .. } = connected(&[&body])?;
+    let outcome = block_on(client.identifiers().get("group1"));
+    assert!(matches!(
+        outcome,
+        Err(ClientError::IdentifierNotAccepted { ref name }) if name == "group1"
+    ));
+    assert_eq!(sent(&transport, 0)?.path, "/identifiers/group1");
+
+    let Harness { client, .. } = connected(&[&body])?;
+    let pending = block_on(client.identifiers().get_any("group1"))?;
+    assert!(pending.key_state().is_none());
+    assert_eq!(pending.common().name, "group1");
+    Ok(())
+}
+
+#[test]
+fn an_update_sends_the_recorded_body() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let recorded = request_of(&fixture, "update")?;
+    let Harness { client, transport, .. } = connected(&[&record_document(&fixture)?])?;
+    let _ = block_on(client.identifiers().update("aid1", &IdentifierUpdate::rename("aid2")));
+    let SentRequest { path, method, body, .. } = sent(&transport, 0)?;
+    assert_eq!(path, recorded.path);
+    assert_eq!(method, recorded.method);
+    assert_eq!(body.as_deref(), Some(r#"{"name":"aid2"}"#));
+    assert_eq!(body.as_deref(), recorded.body.as_deref());
+    Ok(())
+}
+
+#[test]
+fn a_member_listing_addresses_the_recorded_path() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let recorded = request_of(&fixture, "members")?;
+    let Harness { client, transport, .. } = connected(&[br#"{"signing":[],"rotation":[]}"#])?;
+    let members = block_on(client.identifiers().members("aid1"))?;
+    let SentRequest { path, method, body, .. } = sent(&transport, 0)?;
+    assert_eq!(path, recorded.path);
+    assert_eq!(method, recorded.method);
+    assert_eq!(body, None);
+    assert!(members.signing.is_empty() && members.rotation.is_empty());
+    Ok(())
+}
+
+// --- Writes ---
+fn salty_request(passcode: &str, keys: usize) -> CreateIdentifierRequest {
+    CreateIdentifierRequest::new(CreateAlgorithm::Salty {
+        passcode: Some(passcode.into()),
+        tier: SecurityTier::Low,
+        current_count: keys,
+        next_count: keys,
+        cost: DerivationCost::Production,
+    })
+}
+
+#[test]
+fn a_pending_creation_is_send() -> Result<(), Box<dyn Error>> {
+    fn assert_send<T: Send>(_: &T) {}
+
+    let Harness { client, .. } = connected(&[])?;
+    let request = salty_request(PASSCODE, 1);
+    assert_send(&client.identifiers().create("aid1", &request));
+    Ok(())
+}
+
+#[test]
+fn an_alias_holding_a_separator_is_refused_before_anything_is_sent() -> Result<(), Box<dyn Error>> {
+    let Harness { client, transport, .. } = connected(&[])?;
+    let refused = block_on(client.identifiers().create("a/b", &salty_request(PASSCODE, 1)));
+
+    assert!(matches!(refused, Err(ClientError::InvalidAlias { name }) if name == "a/b"));
+    assert!(sent(&transport, 0).is_err());
+    assert_eq!(client.prefix_index(), 0);
+
+    let renamed = block_on(
+        client
+            .identifiers()
+            .update_any("aid1", &IdentifierUpdate::rename("a/b")),
+    );
+    assert!(matches!(renamed, Err(ClientError::InvalidAlias { name }) if name == "a/b"));
+    assert!(sent(&transport, 0).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_default_creation_reproduces_the_recorded_body() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let recorded = request_of(&fixture, "create_salty")?;
+    let Harness { client, transport, .. } = connected(&[b"{}"])?;
+    let submission = block_on(client.identifiers().create("aid1", &salty_request(PASSCODE, 1)))?;
+
+    let SentRequest { path, method, body, .. } = sent(&transport, 0)?;
+    assert_eq!(path, recorded.path);
+    assert_eq!(method, recorded.method);
+    assert_body(body.as_deref(), recorded, PASSCODE)?;
+    let identifier = submission.artifact().event.identifier().qb64()?;
+    assert_eq!(identifier, "ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwrK");
+    assert!(recorded.body.as_deref().is_some_and(|text| text.contains(&identifier)));
+    assert_eq!(submission.artifact().signatures.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_non_transferable_creation_reproduces_the_recorded_body() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let recorded = request_of(&fixture, "create_non_transferable")?;
+    let mut request = salty_request(PASSCODE, 1);
+    request.transferability = KeyTransferability::NonTransferable;
+    if let CreateAlgorithm::Salty { next_count, .. } = &mut request.algorithm {
+        *next_count = 0;
+    }
+
+    let Harness { client, transport, .. } = connected(&[b"{}"])?;
+    let _ = block_on(client.identifiers().create("aid1", &request))?;
+    let SentRequest { path, method, body, .. } = sent(&transport, 0)?;
+    assert_eq!(path, recorded.path);
+    assert_eq!(method, recorded.method);
+
+    let expected = recorded.body.as_deref().ok_or("the recorded request carried no body")?;
+    assert!(expected.contains(r#""dcode":"B""#));
+    assert_eq!(expected.matches(r#""dcode""#).count(), 1);
+    let (masked, opened) = mask_sealed(body.as_deref().ok_or("no body was sent")?, PASSCODE)?;
+    assert!(masked.contains(r#""dcode":"E""#));
+    assert_eq!(masked, expected.replace(r#""dcode":"B""#, r#""dcode":"E""#));
+    assert_eq!(opened, recorded.sxlt_opens_to);
+    assert_eq!(
+        fixture
+            .reference_quirks
+            .get("non_transferable_stores_the_prefix_code_as_its_digest_code")
+            .and_then(|entry| entry.get("stored_dcode"))
+            .and_then(Value::as_str),
+        Some("B")
+    );
+    Ok(())
+}
+
+#[test]
+fn a_multisig_creation_reproduces_the_recorded_body() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let recorded = request_of(&fixture, "create_multisig")?;
+    let mut request = salty_request(MULTISIG_PASSCODE, 3);
+    request.signing_threshold = Some(keri_protocol::threshold::SigningThreshold::numeric(2));
+    request.next_threshold = Some(keri_protocol::threshold::SigningThreshold::numeric(2));
+
+    let Harness { client, transport, .. } = connected(&[b"{}"])?;
+    let _ = block_on(client.identifiers().create("aid2", &request))?;
+    let SentRequest { path, method, body, .. } = sent(&transport, 0)?;
+    assert_eq!(path, recorded.path);
+    assert_eq!(method, recorded.method);
+    assert_body(body.as_deref(), recorded, PASSCODE)?;
+    assert_eq!(recorded.sxlt_opens_to, [format!("0AA{MULTISIG_PASSCODE}")]);
+    Ok(())
+}
+
+#[test]
+fn a_witnessed_creation_writes_the_proxy_the_others_omit() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let recorded = request_of(&fixture, "create_witnessed_with_proxy")?;
+    let mut request = salty_request(PASSCODE, 1);
+    request.witnesses = fixture
+        .provenance
+        .witnesses
+        .iter()
+        .map(|witness| IdentifierPrefix::from_qb64(witness))
+        .collect::<Result<Vec<_>, _>>()?;
+    request.witness_threshold = 2;
+    request.proxy = Some("EPROXY".to_owned());
+
+    let Harness { client, transport, .. } = connected(&[b"{}"])?;
+    let _ = block_on(client.identifiers().create("aid3", &request))?;
+    let SentRequest { path, method, body, .. } = sent(&transport, 0)?;
+    assert_eq!(path, recorded.path);
+    assert_eq!(method, recorded.method);
+    assert_body(body.as_deref(), recorded, PASSCODE)?;
+    assert!(
+        recorded
+            .body
+            .as_deref()
+            .is_some_and(|text| text.contains(r#""proxy":"EPROXY""#))
+    );
+    assert!(recorded.body.as_deref().is_some_and(|text| !text.contains("smids")));
+    Ok(())
+}
+
+#[test]
+fn a_delegated_creation_reproduces_the_recorded_body() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let recorded = request_of(&fixture, "create_delegated_with_data")?;
+    let mut request = salty_request(PASSCODE, 1);
+    request.delegator = Some(IdentifierPrefix::from_qb64(DELEGATOR)?);
+    let mut anchor = Sad::new();
+    anchor.insert("i", DELEGATOR.to_owned())?;
+    anchor.insert("s", "0".to_owned())?;
+    anchor.insert("d", DELEGATOR.to_owned())?;
+    request.anchor = Some(anchor);
+
+    let Harness { client, transport, .. } = connected(&[b"{}"])?;
+    let _ = block_on(client.identifiers().create("aid4", &request))?;
+    let SentRequest { path, method, body, .. } = sent(&transport, 0)?;
+    assert_eq!(path, recorded.path);
+    assert_eq!(method, recorded.method);
+    assert_body(body.as_deref(), recorded, PASSCODE)?;
+    Ok(())
+}
+
+#[test]
+fn a_group_creation_writes_both_member_lists_and_the_member_record() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let recorded = request_of(&fixture, "create_group")?;
+
+    let member1: AcceptedHab = serde_json::from_slice(&reseal(&fixture.group_creation.members.member1, PASSCODE)?)?;
+    let member2: AcceptedHab = serde_json::from_slice(&reseal(
+        &fixture.group_creation.members.member2,
+        &fixture.provenance.member_two_bran,
+    )?)?;
+    let member3: AcceptedHab =
+        serde_json::from_slice(&reseal(&fixture.group_creation.members.member3, MULTISIG_PASSCODE)?)?;
+
+    let states = vec![(*member1.state).clone(), (*member2.state).clone()];
+    let next_states = vec![(*member2.state).clone(), (*member3.state).clone()];
+    let mut request = CreateIdentifierRequest::new(CreateAlgorithm::Group {
+        member: Box::new(member1),
+        states,
+        next_states,
+    });
+    request.signing_threshold = Some(keri_protocol::threshold::SigningThreshold::numeric(1));
+    request.next_threshold = Some(keri_protocol::threshold::SigningThreshold::numeric(1));
+
+    let Harness { client, transport, .. } = connected(&[b"{}"])?;
+    let _ = block_on(client.identifiers().create("group1", &request))?;
+    let SentRequest { path, method, body, .. } = sent(&transport, 0)?;
+    assert_eq!(path, recorded.path);
+    assert_eq!(method, recorded.method);
+    assert_body(body.as_deref(), recorded, PASSCODE)?;
+    assert!(
+        recorded
+            .body
+            .as_deref()
+            .is_some_and(|text| text.contains(r#""smids":[""#))
+    );
+    assert!(
+        recorded
+            .body
+            .as_deref()
+            .is_some_and(|text| text.contains(r#""rmids":[""#))
+    );
+    Ok(())
+}
+
+#[test]
+fn an_interaction_reproduces_the_recorded_body() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let recorded = request_of(&fixture, "interact")?;
+    let document = record_document(&fixture)?;
+
+    let Harness { client, transport, .. } = connected(&[&document, b"{}"])?;
+    let prefix = "ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwrK";
+    let mut seal = Sad::new();
+    seal.insert("i", prefix.to_owned())?;
+    seal.insert("s", keri_protocol::serialization::SadValue::integer(0)?)?;
+    seal.insert("d", prefix.to_owned())?;
+    let _ = block_on(client.identifiers().interact("aid1", vec![seal]))?;
+
+    assert_eq!(call(&fixture, "interact")?.requests, 2);
+    assert_eq!(transport.requests().len(), 2 + call(&fixture, "interact")?.requests);
+    assert_eq!(sent(&transport, 0)?.path, "/identifiers/aid1");
+    let SentRequest { path, method, body, .. } = sent(&transport, 1)?;
+    assert_eq!(path, recorded.path);
+    assert_eq!(method, recorded.method);
+    assert_body(body.as_deref(), recorded, PASSCODE)?;
+    Ok(())
+}
+
+#[test]
+fn an_alias_can_never_leave_its_own_path_segment() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let recorded = request_of(&fixture, "interact_name_needing_encoding")?;
+    assert_eq!(recorded.path, "/identifiers/a/b/events");
+
+    let Harness { client, transport, .. } = connected(&[&record_document(&fixture)?, b"{}"])?;
+    let _ = block_on(client.identifiers().interact("a/b", Vec::new()));
+    assert_eq!(sent(&transport, 0)?.path, "/identifiers/a%2Fb");
+    Ok(())
+}
+
+#[test]
+fn a_rotation_always_writes_both_member_lists() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let recorded = request_of(&fixture, "rotate")?;
+    let Harness { client, transport, .. } = connected(&[&record_document(&fixture)?, b"{}"])?;
+    let _ = block_on(client.identifiers().rotate("aid1", &RotateIdentifierRequest::default()))?;
+
+    let SentRequest { path, method, body, .. } = sent(&transport, 1)?;
+    assert_eq!(path, recorded.path);
+    assert_eq!(method, recorded.method);
+    assert_body(body.as_deref(), recorded, PASSCODE)?;
+    assert!(
+        recorded
+            .body
+            .as_deref()
+            .is_some_and(|text| text.contains(r#""smids":[],"rmids":[]"#))
+    );
+    Ok(())
+}
+
+#[test]
+fn an_end_role_reply_reproduces_the_recorded_body() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let document = record_document(&fixture)?;
+    let stamp = Timestamp::parse(STAMP)?;
+
+    for (name, endpoint) in [
+        ("add_end_role", Some(IdentifierPrefix::from_qb64(DELEGATOR)?)),
+        ("add_end_role_without_endpoint", None),
+    ] {
+        let recorded = request_of(&fixture, name)?;
+        let Harness { client, transport, .. } = connected(&[&document, b"{}"])?;
+        let _ = block_on(
+            client
+                .identifiers()
+                .add_end_role("aid1", &Role::Agent, endpoint.as_ref(), stamp.clone()),
+        )?;
+        let SentRequest { path, method, body, .. } = sent(&transport, 1)?;
+        assert_eq!(path, recorded.path);
+        assert_eq!(method, recorded.method);
+        assert_body(body.as_deref(), recorded, PASSCODE)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_location_scheme_reply_reproduces_the_recorded_body() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let document = record_document(&fixture)?;
+    let stamp = Timestamp::parse(STAMP)?;
+
+    let explicit = LocationSchemeRequest {
+        url: "https://test.com".to_owned(),
+        scheme: Some("https".to_owned()),
+        endpoint: Some(IdentifierPrefix::from_qb64(
+            "EHgwVwQT15OJvilVvW57HE4w0-GPs_Stj2OFoAHZSysY",
+        )?),
+        stamp: stamp.clone(),
+    };
+    let defaulted = LocationSchemeRequest {
+        url: "http://test.com".to_owned(),
+        scheme: None,
+        endpoint: None,
+        stamp,
+    };
+
+    for (name, request) in [
+        ("add_location_scheme", &explicit),
+        ("add_location_scheme_defaults", &defaulted),
+    ] {
+        let recorded = request_of(&fixture, name)?;
+        let Harness { client, transport, .. } = connected(&[&document, b"{}"])?;
+        let _ = block_on(client.identifiers().add_location_scheme("aid1", request))?;
+        let SentRequest { path, method, body, .. } = sent(&transport, 1)?;
+        assert_eq!(path, recorded.path);
+        assert_eq!(method, recorded.method);
+        assert_body(body.as_deref(), recorded, PASSCODE)?;
+    }
+    Ok(())
+}
+
+// --- The prefix index, the randy shape, and the signed external request ---
+#[test]
+fn the_prefix_index_advances_with_every_creation() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let quirk = fixture
+        .reference_quirks
+        .get("pidx_advances_on_the_client")
+        .and_then(|entry| entry.get("walk"))
+        .ok_or("no recorded prefix-index walk")?;
+    assert_eq!(quirk.get("first_body_pidx"), Some(&Value::from(0)));
+    assert_eq!(quirk.get("second_body_pidx"), Some(&Value::from(1)));
+    assert_eq!(quirk.get("after_second"), Some(&Value::from(2)));
+    assert_eq!(call(&fixture, "create_salty")?.pidx_after, 1);
+
+    let Harness { client, transport, .. } = connected(&[b"{}", b"{}"])?;
+    assert_eq!(client.prefix_index(), 0);
+    let _ = block_on(client.identifiers().create("aid1", &salty_request(PASSCODE, 1)))?;
+    assert_eq!(client.prefix_index(), 1);
+    let _ = block_on(client.identifiers().create("aid2", &salty_request(PASSCODE, 1)))?;
+    assert_eq!(client.prefix_index(), 2);
+
+    let first = sent(&transport, 0)?.body.unwrap_or_default();
+    let second = sent(&transport, 1)?.body.unwrap_or_default();
+    assert!(first.contains(r#""pidx":0"#));
+    assert!(second.contains(r#""pidx":1"#));
+    Ok(())
+}
+
+#[test]
+fn a_randy_creation_has_the_recorded_shape() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    assert_eq!(fixture.randy_shape.path, "/identifiers");
+    assert_eq!(fixture.randy_shape.method, "POST");
+    assert_eq!(fixture.randy_shape.randy_fields, ["nxts", "prxs", "transferable"]);
+
+    let Harness { client, transport, .. } = connected(&[b"{}"])?;
+    let request = CreateIdentifierRequest::new(CreateAlgorithm::Randy {
+        current_count: 1,
+        next_count: 1,
+        cost: DerivationCost::Ephemeral,
+    });
+    let submission = block_on(client.identifiers().create("aid1", &request))?;
+    let SentRequest { path, method, body, .. } = sent(&transport, 0)?;
+    assert_eq!(path, fixture.randy_shape.path);
+    assert_eq!(method, fixture.randy_shape.method);
+
+    let rendered = body.unwrap_or_default();
+    let document: Value = serde_json::from_str(&rendered)?;
+    let randy = document
+        .get("randy")
+        .and_then(Value::as_object)
+        .ok_or("the body carries no randy block")?;
+    let mut sorted = fixture.randy_shape.randy_fields.clone();
+    sorted.sort();
+    assert_eq!(randy.keys().cloned().collect::<Vec<_>>(), sorted);
+    assert!(rendered.contains(r#""randy":{"nxts":["#));
+    assert_eq!(
+        randy.get("prxs").and_then(Value::as_array).map(Vec::len),
+        Some(fixture.randy_shape.prxs_count)
+    );
+    assert_eq!(
+        randy.get("nxts").and_then(Value::as_array).map(Vec::len),
+        Some(fixture.randy_shape.nxts_count)
+    );
+    assert_eq!(
+        document.get("sigs").and_then(Value::as_array).map(Vec::len),
+        Some(fixture.randy_shape.sig_count)
+    );
+    assert_eq!(submission.artifact().signatures.len(), fixture.randy_shape.sig_count);
+
+    assert_eq!(randy.get("transferable"), Some(&Value::Bool(true)));
+    assert_eq!(
+        fixture.randy_reload_shape.randy_fields,
+        ["nxts", "prxs", "transferable"]
+    );
+    assert!(fixture.randy_reload_shape.randy_transferable);
+    assert_eq!(fixture.randy_reload_shape.prefix_code, "E");
+    Ok(())
+}
+
+#[test]
+fn an_external_request_is_signed_with_the_identifiers_own_key() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let signed = &fixture.signed_request;
+    assert_eq!(signed.agent_prefix, AGENT);
+
+    let Harness { client, transport, .. } = connected(&[&record_document(&fixture)?])?;
+    assert_ne!(signed.controller_prefix, "");
+
+    let url = signify_http::transport::RequestUrl::new(&signed.post.url)?;
+    let request = Request::builder(Method::Post, url)
+        .body(br#"{"hello":"world"}"#.to_vec())
+        .build()?;
+    let external = block_on(client.sign_external_request("aid1", request))?;
+
+    assert_eq!(sent(&transport, 0)?.path, "/identifiers/aid1");
+    assert_eq!(signed.lookup_path, format!("{ADMIN}{}", sent(&transport, 0)?.path));
+    assert_eq!(external.url().as_str(), signed.post.url);
+    assert_eq!(external.method().as_str(), signed.post.method);
+
+    for header in &signed.post.headers {
+        if header.name == "content-type" {
+            continue;
+        }
+        assert_eq!(
+            external.headers().get(&header.name),
+            Some(header.value.as_str()),
+            "header {} does not match",
+            header.name
+        );
+    }
+    assert_ne!(signed.controller_prefix, signed.identifier_signing_key);
+    assert_eq!(
+        external.headers().get("signify-resource"),
+        fixture.signed_request.identifier.get("prefix").and_then(Value::as_str)
+    );
+    assert!(
+        signed
+            .post
+            .headers
+            .iter()
+            .any(|header| header.name == "signature-input" && header.value.contains(&signed.identifier_signing_key))
+    );
+    Ok(())
+}
+
+#[test]
+fn an_external_request_without_a_body_matches_the_recorded_get() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let signed = &fixture.signed_request;
+    let Harness { client, .. } = connected(&[&record_document(&fixture)?])?;
+
+    let url = signify_http::transport::RequestUrl::new(&signed.get.url)?;
+    let request = Request::builder(Method::Get, url).build()?;
+    let external = block_on(client.sign_external_request("aid1", request))?;
+    for header in &signed.get.headers {
+        assert_eq!(
+            external.headers().get(&header.name),
+            Some(header.value.as_str()),
+            "header {} does not match",
+            header.name
+        );
+    }
+    assert_ne!(signed.get.note, "");
+    assert_eq!(signed.fixed_clock_ms, FIXED_MILLIS);
+    Ok(())
+}
