@@ -12,25 +12,21 @@
 //!
 //! # Reading is where this family is actually used
 //!
-//! `getRequest` is called twenty-one times across the reference's integration tree.
-//! `sendRequest` and `join` are called **nowhere** outside the single pinned unit case — and that
-//! case passes a forty-six-character SAID, a rotation whose event is `{}`, the signature `'sig'`,
-//! and members named `1` and `a`. So the two writes are ported from their declarations, and every
-//! one of those arguments is proven unrepresentable here. See `fixtures/client-groups/`.
+//! `getRequest` is called twenty-one times across the reference's integration tree; `sendRequest`
+//! and `join` appear only in the single pinned unit case, so the two writes are ported from their
+//! declarations. See `fixtures/client-groups/`.
 //!
 //! # A request is signed or it is not sent
 //!
-//! `sendRequest` declares `sigs: string[]` and sends whatever it is given; the pinned test sends
-//! `[]`, which asks the agent to relay to every group member a proposal nobody signed. Here the
-//! message is a [`SignedExchange`], which comes from a keeper, and an empty signature set is
+//! The message is a [`SignedExchange`], which comes from a keeper, and an empty signature set is
 //! refused before the body is built.
 //!
 //! # There are two ways to send the same message
 //!
-//! `sendRequest` posts `{exn, sigs, atc}` to `/identifiers/{name}/multisig/request`, while
-//! `Exchanges::send_signed` posts `{tpc, exn, sigs, atc, rec}` to `/identifiers/{name}/exchanges`.
-//! The reference offers both for the same kind of message and never says which to use; this port
-//! reproduces both and says so, because the pinned tree does not settle it.
+//! [`Groups::send_request`] posts `{exn, sigs, atc}` to `/identifiers/{name}/multisig/request`,
+//! while `Exchanges::send_signed` posts `{tpc, exn, sigs, atc, rec}` to
+//! `/identifiers/{name}/exchanges`. Both exist upstream for the same kind of message, and both are
+//! reproduced here.
 
 use keri_protocol::prefix::IdentifierPrefix;
 use keri_protocol::said::Said;
@@ -62,11 +58,8 @@ pub const JOIN_SEGMENT: &str = "join";
 
 /// Contributing keys to a group rotation already under way.
 ///
-/// The reference takes six arguments, of which the first two are the alias and a value it reads
-/// `.sad` off — so passing the rotation event its own documentation names sends no rotation at all,
-/// which the fixture records both ways round. Here the rotation is an [`IdentifierArtifact`], which
-/// carries the event and the signatures over it together, so there is no second argument to
-/// disagree with and no field to read off.
+/// The rotation is an [`IdentifierArtifact`], which carries the event and the signatures over it
+/// together.
 #[derive(Debug)]
 pub struct GroupJoin<'a> {
     rotation: &'a IdentifierArtifact,
@@ -124,8 +117,7 @@ impl<'a> GroupJoin<'a> {
 
 /// Refuses a contribution that names nobody to sign for the group afterwards.
 ///
-/// Checked before anything is encoded, so a caller mistake costs no work. The reference sends an
-/// empty list unchallenged, which asks the agent to rotate a group into having no signers.
+/// Checked before anything is encoded, so a caller mistake costs no work.
 fn require_signing_members(members: &[IdentifierPrefix]) -> Result<(), ClientError> {
     if members.is_empty() {
         Err(ClientError::EmptyGroupMembers)
@@ -165,9 +157,7 @@ impl<'client> Groups<'client> {
     /// [`ClassifiedExchange`](crate::endpoint::exchanges::ClassifiedExchange), which is what turns
     /// "a message on `/multisig/icp`" into "an inception this group is proposing".
     ///
-    /// The SAID is the validated [`Said`] type. The reference concatenates its argument straight
-    /// into the path, and its own integration helper falls back to the empty string when no notice
-    /// arrived — which addresses `/multisig/request/` and asks for the whole collection.
+    /// The SAID is the validated [`Said`] type.
     ///
     /// ```no_run
     /// # use signify_client::client::ConnectedClient;
@@ -220,10 +210,10 @@ impl<'client> Groups<'client> {
     ///
     /// # Errors
     ///
-    /// Returns [`ClientError::UnsignedGroupRequest`] when the message carries no signature — the
-    /// pinned unit test sends exactly that — [`ClientError::Decode`] when the message's attachment
-    /// stream is not UTF-8, [`ClientError::Serialization`] when the body cannot be written, and the
-    /// request, transport, and authentication failures [`ConnectedClient::fetch`] returns.
+    /// Returns [`ClientError::UnsignedGroupRequest`] when the message carries no signature,
+    /// [`ClientError::Decode`] when the message's attachment stream is not UTF-8,
+    /// [`ClientError::Serialization`] when the body cannot be written, and the request, transport,
+    /// and authentication failures [`ConnectedClient::fetch`] returns.
     pub async fn send_request(&self, alias: &str, message: &SignedExchange) -> Result<SentExchange, ClientError> {
         if message.signatures().is_empty() {
             return Err(ClientError::UnsignedGroupRequest);
@@ -288,7 +278,7 @@ mod tests {
     const GROUP: &str = "ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwrK";
     const MEMBER: &str = "EG2XjQN-3jPN5rcR4spLjaJyM4zA6Lgg-Hd5vSMymu5p";
 
-    /// The forty-six-character value the pinned unit test reads by.
+    /// A forty-six-character value, too long to be a SAID.
     const PINNED_SAID: &str = "ELI7pg979AdhmvrjDeam2eAO2SR5niCgnjAJXJHtJose00";
 
     fn read_path(said: &Said) -> Result<ResourcePath, Box<dyn Error>> {
@@ -355,8 +345,6 @@ mod tests {
 
     #[test]
     fn a_value_that_would_escape_the_read_path_is_not_a_said() {
-        // The empty string is the reference's own `waitAndMarkNotification` fallback, which
-        // addresses `/multisig/request/` and asks for the whole collection.
         for hostile in ["", "../identifiers/aid1?x=1", "a/b", "not a said", PINNED_SAID] {
             assert!(
                 hostile.parse::<Said>().is_err(),
@@ -422,8 +410,7 @@ mod tests {
 
     #[test]
     fn a_join_naming_no_signing_member_is_refused() -> Result<(), Box<dyn Error>> {
-        // The reference sends empty lists unchallenged, which asks the agent to rotate a group
-        // into having no signers. `GroupJoin::body` runs this before encoding anything.
+        // `GroupJoin::body` runs this before encoding anything.
         assert!(matches!(
             require_signing_members(&[]),
             Err(ClientError::EmptyGroupMembers)

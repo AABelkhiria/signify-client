@@ -3,40 +3,29 @@
 //! A KERI agent that receives a message it cannot process — a reply whose signer it cannot verify,
 //! whose prior event it has not seen, or whose subject it does not yet know — does not discard it.
 //! It *escrows* it, and reconsiders when the missing evidence arrives. One read,
-//! [`Escrows::list_replies`], is the only window the reference offers onto that holding area.
+//! [`Escrows::list_replies`], is the only window onto that holding area.
 //!
 //! This ports the whole of the pinned `src/keri/app/escrowing.ts`: one class with one method, and
 //! one type alias, `Rpy`, which is the shared [`ReplyRecord`].
 //!
 //! # A route is a filter, not a resource
 //!
-//! The one caller value in this file reaches the **query**, not the path, and the reference builds
-//! that query with `URLSearchParams` — so unlike `Oobis.get`, which interpolates four values raw
-//! into the same position, this one escapes what it is given. The pinned unit test says so from
-//! upstream's own side: the URL it asserts is `/escrows/rpy?route=%2Fpresentation%2Frequest`, the
-//! encoded form. This port agrees with it byte for byte, which is why a route can stay borrowed
-//! text: there is no address for it to move.
+//! The one caller value in this file reaches the **query**, not the path, and is encoded there as
+//! the reference encodes it: the URL the pinned unit test asserts is
+//! `/escrows/rpy?route=%2Fpresentation%2Frequest`. That is why a route can stay borrowed text:
+//! there is no address for it to move.
 //!
 //! # The vocabulary is not a closed set
 //!
 //! The pinned tree names exactly one escrow route, `/presentation/request`, and only inside that
-//! unit test; the two reply routes the reference actually *produces* — `/end/role/add` and
-//! `/loc/scheme` — are never used to filter an escrow. keripy, which is where the escrow itself
-//! lives, settles it the other way: its three reply routers register seven route templates and
-//! `/presentation/request` is not among them, appearing there once, in a specification document,
-//! as the route of an `exn`. So the single literal signify-ts offers is not evidence about reply
-//! escrows at all. There is nothing to enumerate, so the route is a `&str`, which is the decision
+//! unit test. There is nothing to enumerate, so the route is a `&str`, which is the decision
 //! already taken for [`ReplyBuilder`](keri_protocol::event::reply::ReplyBuilder)'s own route. The
-//! typed route table covers *exchange* routes, which these are not. keripy is read here as scoped
-//! corroboration only; signify-ts governs every byte this family sends.
+//! typed route table covers *exchange* routes, which these are not.
 //!
-//! # The answer is decoded, not cast
+//! # The answer is decoded
 //!
-//! `listReply` upstream returns `res.json()` cast to `Rpy[]`, and `Rpy` types its `t` as a bare
-//! string — so an agent answering with inception events, with an object, or with a reply carrying
-//! no timestamp hands the caller something they will count as escrowed replies. Here the answer is
-//! decoded into [`ReplyRecord`]s, whose ilk marker refuses a message that is not a reply. See
-//! `fixtures/client-escrows/`.
+//! The answer is decoded into [`ReplyRecord`]s, whose ilk marker refuses a message that is not a
+//! reply. See `fixtures/client-escrows/`.
 //!
 //! # What this does not do
 //!
@@ -69,11 +58,7 @@ pub const ROUTE_PARAMETER: &str = "route";
 
 /// The only escrow route the pinned reference names.
 ///
-/// It appears exactly once in the whole pinned tree, in `test/app/escrowing.test.ts`, and nothing
-/// in the reference ever produces a reply on it — nor does keripy register it as a reply route.
-/// It is published here because it is what the reference's own test filters on, and because
-/// naming it is the honest way to record that the escrow vocabulary is otherwise undetermined; it
-/// is not a recommendation.
+/// It is what the reference's own test filters on; it is not a recommendation.
 pub const PRESENTATION_REQUEST_ROUTE: &str = "/presentation/request";
 
 /// The escrows endpoint family.
@@ -95,13 +80,9 @@ impl<'client> Escrows<'client> {
     /// Lists the reply messages the agent is holding in escrow, optionally filtered by route.
     ///
     /// `route` distinguishes three requests, as it does upstream: `None` sends no parameter,
-    /// `Some("")` sends `?route=`, and any other value sends it encoded exactly once. The
-    /// reference's guard is `route !== undefined`, so an empty string is a route there too.
+    /// `Some("")` sends `?route=`, and any other value sends it encoded exactly once.
     ///
-    /// A listing with no route addresses `/escrows/rpy`, where the reference addresses
-    /// `/escrows/rpy?` — the same deliberate difference as an unfiltered `/operations` listing: an
-    /// empty query is not a distinct resource, and the request builder cannot spell one. The signed
-    /// path is identical either way, because request signing strips the query.
+    /// A listing with no route addresses `/escrows/rpy`.
     ///
     /// There is no paging: the agent answers with every match in one body, bounded only by
     /// the transport's response-body limit.
@@ -159,8 +140,6 @@ mod tests {
     #[test]
     fn an_unfiltered_listing_omits_the_references_bare_question_mark() -> Result<(), Box<dyn Error>> {
         let path = Escrows::reply_path(None)?;
-        // Upstream concatenates `'?' + params.toString()` unconditionally, so it sends
-        // `/escrows/rpy?`.
         assert_eq!(path.as_str(), "/escrows/rpy");
         assert_eq!(path.query(), None);
         assert_eq!(path.path(), "/escrows/rpy");
@@ -191,8 +170,7 @@ mod tests {
 
     #[test]
     fn a_route_can_never_add_a_query_parameter_or_climb() -> Result<(), Box<dyn Error>> {
-        // The reference encodes this one — `URLSearchParams`, not interpolation — so this agrees
-        // with it rather than diverging.
+        // Encoded, as the reference encodes it.
         let injecting = Escrows::reply_path(Some("a&b=c"))?;
         assert_eq!(injecting.as_str(), "/escrows/rpy?route=a%26b%3Dc");
         assert_eq!(injecting.query().map(|query| query.matches('&').count()), Some(0));
@@ -219,8 +197,7 @@ mod tests {
 
     #[test]
     fn a_route_too_long_for_a_query_is_refused_rather_than_truncated() {
-        // The request builder bounds the query at 1 KiB; the reference bounds nothing, so a route
-        // of any size reaches the wire there.
+        // The request builder bounds the query at 1 KiB.
         let outcome = Escrows::reply_path(Some(&"x".repeat(4096)));
         assert!(
             matches!(outcome, Err(ClientError::Request { .. })),
@@ -244,8 +221,6 @@ mod tests {
 
     #[test]
     fn a_message_that_is_not_a_reply_is_refused() {
-        // `Rpy` types `t` as a bare `string`, so the reference counts each of these as an escrowed
-        // reply.
         for ilk in ["icp", "ixn", "exn", "rot", "", "RPY"] {
             let document = PINNED_REPLY.replace(r#""t":"rpy""#, &format!(r#""t":"{ilk}""#));
             assert!(
@@ -283,8 +258,6 @@ mod tests {
 
     #[test]
     fn one_bad_entry_refuses_the_whole_listing() -> Result<(), Box<dyn Error>> {
-        // The reference casts the array, so a caller there iterates the good entries and the bad
-        // one alike.
         let good: Vec<ReplyRecord> = serde_json::from_str(&format!("[{PINNED_REPLY}]"))?;
         assert_eq!(good.len(), 1);
         let mixed = format!(r#"[{PINNED_REPLY},{{"t":"icp"}}]"#);

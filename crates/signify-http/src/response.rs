@@ -1,29 +1,13 @@
 //! Reading one response: what its status means, what its body may be read as, and where it sits
 //! in a paged list.
 //!
-//! The pinned reference does this in three unrelated places. `SignifyClient.fetch` throws when
-//! `res.ok` is false, interpolating the whole response body into a message string. Every endpoint
-//! module then calls `await res.json()`, which parses the body regardless of what the server
-//! declared it to be. And `parseRangeHeaders` in `core/httping.ts` — the last capability of that
-//! file left unported after request authentication — reads `Content-Range` with four `parseInt`
-//! calls that cannot fail, only produce a `NaN`.
+//! A [`ContentRange`] is parsed strictly and its fields are `u64`.
 //!
-//! # What is decided differently here, and why
-//!
-//! A [`ContentRange`] is parsed strictly and its fields are `u64`. The reference's version accepts
-//! `aids 0x10-0x20/0x30` as 16, 32, 48; turns a missing field into a `NaN` that flows on into
-//! arithmetic; returns `{0, 0, 0}` for an absent header, which no caller can tell apart from a
-//! server that really answered `aids 0-0/0`; and loses precision past 2^53, so a total of
-//! `9007199254740995` comes back as `9007199254740996`. All of that is recorded in
-//! `fixtures/http-request-response/v1.json` and none of it is reproduced.
-//!
-//! [`ResourceResponse::json`] refuses a declared media type that is not `application/json`, where
-//! the reference decodes a `text/plain` error page as a domain record whenever it happens to be
-//! valid JSON. An *absent* type is accepted, because nothing then contradicts the caller.
+//! [`ResourceResponse::json`] refuses a declared media type that is not `application/json`. An
+//! *absent* type is accepted, because nothing then contradicts the caller.
 //!
 //! A non-success status is a typed [`ResponseError::Status`] carrying a **bounded** excerpt of the
-//! body and the path **without its query**, where the reference's message interpolates the body
-//! whole and the query with it.
+//! body and the path **without its query**.
 
 use core::fmt;
 use core::str;
@@ -53,10 +37,9 @@ pub const MAX_RANGE_DIGITS: usize = 20;
 /// # Cross-field consistency is deliberately not checked
 ///
 /// RFC 9110 would require `start <= end < total`, but KERIA's unit is not `bytes` and no evidence
-/// in this repository establishes that it follows that discipline; the reference checks nothing at
-/// all. Confirming it against a live deployment belongs to the KERIA integration runs, so this
-/// type reports the three numbers exactly as sent and leaves the judgement to a caller that knows
-/// what it asked for.
+/// in this repository establishes that it follows that discipline. Confirming it against a live
+/// deployment belongs to the KERIA integration runs, so this type reports the three numbers
+/// exactly as sent and leaves the judgement to a caller that knows what it asked for.
 ///
 /// ```
 /// use signify_http::request::RangeUnit;
@@ -66,7 +49,7 @@ pub const MAX_RANGE_DIGITS: usize = 20;
 /// let range = ContentRange::parse("aids 0-1/2", &RangeUnit::new("aids")?)?;
 /// assert_eq!((range.start(), range.end(), range.total()), (0, 1, 2));
 ///
-/// // The reference reads this as 16, 32, 48.
+/// // Hexadecimal is refused.
 /// assert!(ContentRange::parse("aids 0x10-0x20/0x30", &RangeUnit::new("aids")?).is_err());
 /// # Ok(())
 /// # }
@@ -135,7 +118,7 @@ impl ContentRange {
 ///
 /// Leading zeros are accepted, because a server may pad; anything else — a sign, a `0x` prefix, an
 /// exponent, a decimal point, whitespace, an empty run, or a value past `u64::MAX` — is not a
-/// position. The reference's `parseInt` accepts every one of them.
+/// position.
 fn digits(text: &str) -> Option<u64> {
     if text.is_empty() || text.len() > MAX_RANGE_DIGITS || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
@@ -147,8 +130,7 @@ fn digits(text: &str) -> Option<u64> {
 ///
 /// Captured before a request is handed to a transport, which consumes it, so a failure can name
 /// the call without the whole request being kept alive. **The query is deliberately dropped**: it
-/// carries caller-supplied filter values that are not needed to handle a status, and the
-/// reference's error message interpolates it.
+/// carries caller-supplied filter values that are not needed to handle a status.
 ///
 /// ```
 /// use signify_http::response::RequestOrigin;
@@ -312,8 +294,7 @@ impl ResourceResponse {
     ///
     /// Returns [`ResponseError::UnexpectedContentType`] when the response declares a media type
     /// that is not `application/json`, and [`ResponseError::InvalidContentType`] when it declares
-    /// an unparseable one. An absent type is accepted, because nothing contradicts the caller —
-    /// the reference accepts any type at all.
+    /// an unparseable one. An absent type is accepted, because nothing contradicts the caller.
     pub fn json(&self) -> Result<&[u8], ResponseError> {
         self.require_content_type(&crate::request::MediaType::json())?;
         Ok(&self.body)
@@ -345,8 +326,7 @@ impl ResourceResponse {
 
     /// Returns where this response sits in a paged collection.
     ///
-    /// An absent `Content-Range` is `None`, where the reference returns `{0, 0, 0}` — a value no
-    /// caller can tell apart from a server that really answered `aids 0-0/0`.
+    /// An absent `Content-Range` is `None`.
     ///
     /// # Errors
     ///
@@ -509,7 +489,7 @@ mod tests {
             ("aids 0-24/24", 0, 24, 24),
             ("aids 5-5/6", 5, 5, 6),
             ("aids 00-01/02", 0, 1, 2),
-            // Beyond 2^53, where the reference silently returns a different number.
+            // Beyond 2^53.
             (
                 "aids 9007199254740993-9007199254740994/9007199254740995",
                 9_007_199_254_740_993,
@@ -537,7 +517,6 @@ mod tests {
     #[test]
     fn malformed_content_ranges_are_refused() -> Result<(), Box<dyn Error>> {
         let aids = RangeUnit::new("aids")?;
-        // Every one of these produces a number or a NaN in the reference.
         for value in [
             "",
             "bytes 0-1/2",
@@ -615,7 +594,7 @@ mod tests {
             return Err("a 404 was accepted".into());
         };
         assert_eq!(method, Method::Get);
-        // The query held `filter=secret`; the reference's own message would have carried it.
+        // The query held `filter=secret`.
         assert_eq!(path, "/identifiers/aid1");
         assert_eq!(status.as_u16(), 404);
         assert_eq!(detail, "not found");
@@ -648,7 +627,6 @@ mod tests {
 
     #[test]
     fn a_declared_type_the_caller_cannot_read_is_refused() -> Result<(), Box<dyn Error>> {
-        // The reference parses this body as JSON regardless of the declaration.
         let mislabelled = ResourceResponse::decode(&origin()?, response(200, Some("text/plain"), b"{}")?)?;
         assert!(matches!(
             mislabelled.json(),

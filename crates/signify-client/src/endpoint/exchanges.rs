@@ -12,23 +12,14 @@
 //!
 //! # The addressee is not the delivery list
 //!
-//! An `exn` names **one** addressee, in its own `rp` and `a.i` fields. Upstream `send` takes a list
-//! and loops over it — but `return`s inside the loop, so only the first pass ever runs: the message
-//! is addressed to `recipients[0]` and then delivered to every recipient. The reference's own
-//! `test-integration/multisig.test.ts` calls it that way eighteen times, so every member but the
-//! first is handed a message addressed to somebody else.
-//!
-//! Here the two are separate: [`ExchangeDraft`] carries the addressee and [`Exchanges::send`] takes
-//! the delivery list. The reference's behaviour is still expressible — address it to one member and
-//! deliver to all — but a caller has to write it down rather than get it by accident.
+//! An `exn` names **one** addressee, in its own `rp` and `a.i` fields. [`ExchangeDraft`] carries
+//! the addressee and [`Exchanges::send`] takes the delivery list, so a message can be addressed to
+//! one member and delivered to all.
 //!
 //! # One alias, not two identifiers
 //!
-//! Upstream `send(name, topic, sender, …)` posts under `/identifiers/{name}/exchanges` while
-//! signing with `sender`'s keeper, and nothing compares them. Request signing covers `@path`, so
-//! the resource, the signing key, and the message's own `i` field can all disagree. Here the alias
-//! is the only identifier argument and the record is looked up from it, so they agree by
-//! construction.
+//! The alias is the only identifier argument and the record is looked up from it, so the resource,
+//! the signing key, and the message's own `i` field agree by construction.
 //!
 //! # After sending
 //!
@@ -38,9 +29,8 @@
 //! # The route table and the classifiers
 //!
 //! The other half of `exchanging.ts` sits beside this family: [`route`] holds the thirteen-route
-//! table and [`message`] the classifier that replaces the reference's thirteen type guards and
-//! thirteen assertions. Both are re-exported here, so a caller who reads a message with
-//! [`Exchanges::get`] can classify it without a second import.
+//! table and [`message`] the classifier over it. Both are re-exported here, so a caller who reads a
+//! message with [`Exchanges::get`] can classify it without a second import.
 //!
 //! See `fixtures/client-exchanges/` and `fixtures/client-exchange-routes/`.
 
@@ -85,18 +75,16 @@ pub const REGISTRY_TOPIC: &str = "registry";
 
 /// An exchange message that has not been signed yet.
 ///
-/// This is the argument list of the reference's `createExchangeMessage`, minus the sender — which
-/// is not the caller's to state here, because it is derived from the alias the message is posted
-/// under. It mirrors [`ExchangeBuilder`] with that one field removed.
+/// This is the argument list of the reference's `createExchangeMessage`, minus the sender, which is
+/// derived from the alias the message is posted under. It mirrors [`ExchangeBuilder`] with that one
+/// field removed.
 ///
-/// The timestamp is **required**. The reference passes none from `send`, so `exchange(...)` reads
-/// the system clock and the message's `dt` — and therefore its SAID and every signature over it —
-/// depends on when it was built. That is the decision taken for the builder itself and for the
-/// identifier workflow's authorization replies.
+/// The timestamp is **required**: the message's `dt` — and therefore its SAID and every signature
+/// over it — depends on it.
 ///
-/// Modifiers (`q`) are deliberately absent: the reference's own wrapper passes `undefined` and has
-/// no way to set them. A caller who needs them builds the message with [`ExchangeBuilder`] directly
-/// and signs it with [`Exchanges::create_message`]'s sibling path.
+/// Modifiers (`q`) are deliberately absent, as in the reference's own wrapper. A caller who needs
+/// them builds the message with [`ExchangeBuilder`] directly and signs it with
+/// [`Exchanges::create_message`]'s sibling path.
 ///
 /// ```
 /// use signify_client::endpoint::exchanges::ExchangeDraft;
@@ -187,10 +175,8 @@ impl ExchangeDraft {
 
 /// One exchange message with the sender's signatures over it.
 ///
-/// The reference returns these as a three-element tuple of a `Serder`, a string array, and a
-/// string, so a caller can pass `sendFromEvents` a message, somebody else's signatures, and a third
-/// party's attachment. Bundling them means they cannot disagree — the decision the IPEX builders
-/// took for a grant's three artifacts.
+/// Bundling them means they cannot disagree — the decision the IPEX builders took for a grant's
+/// three artifacts.
 ///
 /// Not [`Clone`]: [`ManagedSignatures`] deliberately is not, so a signature set has one owner.
 #[derive(Debug)]
@@ -404,10 +390,7 @@ impl<'client> Exchanges<'client> {
     ///
     /// `recipients` is the **delivery list**, which is not the same as the message's addressee: the
     /// draft names exactly one identifier in the message's own `rp` and `a.i` fields, and this list
-    /// says who the agent should hand it to. Upstream the two are conflated — `send` loops over the
-    /// recipients but returns on the first pass, addressing the message to `recipients[0]` and
-    /// delivering it to all of them — so a multisig sender there tells every member but the first
-    /// that the message was for somebody else.
+    /// says who the agent should hand it to.
     ///
     /// **The delivery list is not checked against the addressee.** A multisig proposal plausibly
     /// goes to every member while naming one, which is exactly what the reference's own integration
@@ -435,9 +418,8 @@ impl<'client> Exchanges<'client> {
     ///
     /// `Ok` means the agent took the message, not that it was delivered: see [`SentExchange`].
     ///
-    /// This is the reference's `sendFromEvents`, renamed for what it does. `alias` is the
-    /// identifier the message is posted under — the same one that signed it, when the message came
-    /// from [`Self::create_message`].
+    /// This is the reference's `sendFromEvents`. `alias` is the identifier the message is posted
+    /// under — the same one that signed it, when the message came from [`Self::create_message`].
     ///
     /// # Errors
     ///
@@ -484,9 +466,8 @@ impl<'client> Exchanges<'client> {
 
     /// Reads one exchange message the agent holds, by its SAID.
     ///
-    /// The answer carries the message and the attachments transposed under it. The reference
-    /// interpolates its argument straight into the path, so a value carrying `/` or `?` addresses
-    /// a different resource; here it is the validated [`Said`], which cannot hold one.
+    /// The answer carries the message and the attachments transposed under it. The argument is the
+    /// validated [`Said`], which cannot hold a path delimiter.
     ///
     /// # Errors
     ///
@@ -502,7 +483,7 @@ impl<'client> Exchanges<'client> {
         decode_json(response.body())
     }
 
-    /// Refuses the two empty values the reference sends unchallenged.
+    /// Refuses an empty topic and an empty recipient list.
     ///
     /// Both are checked before anything is built or signed, so a mistake costs no key derivation.
     fn check_submission(topic: &str, recipients: &[IdentifierPrefix]) -> Result<(), ClientError> {
@@ -580,8 +561,6 @@ mod tests {
 
     #[test]
     fn an_alias_can_never_leave_its_own_path_segment() -> Result<(), Box<dyn Error>> {
-        // The reference concatenates the alias raw, so `a/b` would address a different resource
-        // and change the path request signing covers.
         let path = submission_path("a/b?c=d")?;
         assert_eq!(path.as_str(), "/identifiers/a%2Fb%3Fc%3Dd/exchanges");
         assert_eq!(path.path().split('/').count(), 4);
@@ -591,8 +570,6 @@ mod tests {
 
     #[test]
     fn a_value_that_would_escape_the_read_path_is_not_a_said() {
-        // The reference interpolates any string; the recorded `../identifiers/aid1?x=1` reached
-        // the wire as three extra segments and a query.
         for hostile in ["../identifiers/aid1?x=1", "", "a/b", "not a said", "EBfdlu8R27Fbx"] {
             assert!(
                 hostile.parse::<Said>().is_err(),
@@ -603,8 +580,6 @@ mod tests {
 
     #[test]
     fn an_empty_topic_is_refused() -> Result<(), Box<dyn Error>> {
-        // The pinned unit test sends `''`, asking the agent to file the notification under no
-        // topic at all.
         let recipients = [prefix(RECIPIENT)?];
         assert!(matches!(
             Exchanges::check_submission("", &recipients),
@@ -616,8 +591,6 @@ mod tests {
 
     #[test]
     fn an_empty_recipient_list_is_refused() -> Result<(), Box<dyn Error>> {
-        // `send` throws upstream, and only because its loop cannot run; `sendFromEvents` accepts
-        // it, and the pinned unit test sends exactly that.
         assert!(matches!(
             Exchanges::check_submission(MULTISIG_TOPIC, &[]),
             Err(ClientError::NoExchangeRecipients)
@@ -754,7 +727,6 @@ mod tests {
             r#"{{"v":"KERI10JSON0000bf_","t":"exn","d":"{SAID}","i":"{SENDER}","rp":"{RECIPIENT}","p":"","dt":"2023-11-14T22:13:20.123000+00:00","r":"/multisig/icp","q":{{}},"a":{{}},"e":{{}}}}"#
         );
         assert!(serde_json::from_str::<ExchangeResource>(&format!(r#"{{"exn":{exn},"pathed":{{}}}}"#)).is_ok());
-        // The reference casts each of these to an `ExchangeResourceV1` and hands it over.
         assert!(serde_json::from_str::<ExchangeResource>(&format!(r#"{{"exn":{exn}}}"#)).is_err());
         assert!(serde_json::from_str::<ExchangeResource>(r#"{"pathed":{}}"#).is_err());
         assert!(serde_json::from_str::<ExchangeResource>("{}").is_err());

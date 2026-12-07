@@ -7,9 +7,8 @@
 //! record (`KeeperFactory::keeper_for`), serializing the request body, and the endpoints themselves
 //! are `signify-client`'s identifier endpoint family.
 //!
-//! The one clock the reference reads — a reply's default timestamp — is a required
-//! [`Timestamp`] here, continuing the event builders' rule that a protocol crate never reads the
-//! clock.
+//! A reply's timestamp is a required [`Timestamp`], continuing the event builders' rule that a
+//! protocol crate never reads the clock.
 
 use keri_cesr::crypto::digest::{Digest, DigestAlgorithm};
 use keri_cesr::crypto::salt::SecurityTier;
@@ -65,9 +64,7 @@ pub struct SignedReply {
 /// Where a new identifier's keys come from; the algorithm half of the reference's
 /// `CreateIdentiferArgs`.
 ///
-/// Each variant carries exactly the arguments its algorithm reads, so the reference's untyped
-/// bag — where a randy creation silently ignores `count`-less salty arguments and vice versa —
-/// becomes four shapes that cannot mix.
+/// Each variant carries exactly the arguments its algorithm reads, so the four shapes cannot mix.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum CreateAlgorithm {
@@ -82,7 +79,7 @@ pub enum CreateAlgorithm {
         current_count: usize,
         /// How many keys are committed to; the reference's `ncount`.
         next_count: usize,
-        /// Derivation cost; the reference hardcodes the production profile.
+        /// Derivation cost.
         cost: DerivationCost,
     },
     /// Randomly generated keys, sealed to the controller's passcode key.
@@ -154,14 +151,12 @@ impl CreateAlgorithm {
     }
 }
 
-/// What to create; the reference's `CreateIdentiferArgs` with its silent rewrites made explicit.
+/// What to create; the reference's `CreateIdentiferArgs`.
 ///
 /// A [`KeyTransferability::NonTransferable`] identifier commits to no next keys, carries a zero
 /// next-key threshold, and derives a basic non-transferable prefix; a request that explicitly
-/// contradicts any of that is refused rather than silently rewritten, exactly as the habitat
-/// registry does. The reference's unused `pre`, `keys`, and `ndigs` arguments have no equivalent —
-/// `create` extracts and never reads them — and `prxs`/`nxts` belong to reloading an existing
-/// identifier, which is `KeeperFactory::keeper_for`.
+/// contradicts any of that is refused, exactly as the habitat registry does. `prxs`/`nxts` belong
+/// to reloading an existing identifier, which is `KeeperFactory::keeper_for`.
 #[derive(Debug)]
 pub struct CreateIdentifierRequest {
     /// Where the keys come from; the reference's `algo` plus its algorithm-specific arguments.
@@ -184,8 +179,8 @@ pub struct CreateIdentifierRequest {
     /// [`PrefixDerivation::Blake3_256`] and forced to
     /// [`PrefixDerivation::Ed25519NonTransferable`] for a non-transferable identifier.
     pub derivation: Option<PrefixDerivation>,
-    /// A seal anchored in the inception event; the reference's `data`, which it wraps in a
-    /// single-element list — even when handed a list, which is pinned and not reproducible here.
+    /// A seal anchored in the inception event; the reference's `data`, wrapped in a
+    /// single-element list.
     pub anchor: Option<Sad>,
     /// Proxy identifier the creation is routed through; carried into the request body by
     /// `signify-client`, unread here.
@@ -305,8 +300,7 @@ impl CreateIdentifierRequest {
                 self.derivation.unwrap_or(PrefixDerivation::Blake3_256),
             ),
             KeyTransferability::NonTransferable => {
-                // The reference silently rewrites `ncount`, `nsith`, and `dcode`; an explicit
-                // contradiction is refused, following the habitat registry.
+                // An explicit contradiction is refused, following the habitat registry.
                 if let Some(requested) = self.algorithm.next_count()
                     && requested != 0
                 {
@@ -510,10 +504,7 @@ pub fn incept_identifier(
 /// Builds and signs an interaction event on a stored identifier; the reference's
 /// `createInteract`.
 ///
-/// The reference wraps a non-list `data` argument in a list; here the anchors are the list. A
-/// call with no data at all makes the reference anchor `[null]` — a seal that seals nothing,
-/// whose SAID commits to it — which a field-map anchor cannot express and is pinned rather than
-/// reproduced; an empty list anchors `[]`.
+/// The anchors are the list; an empty list anchors `[]`.
 ///
 /// # Errors
 ///
@@ -633,8 +624,8 @@ pub fn end_role_reply(
 /// reference's `addLocScheme`.
 ///
 /// The endpoint defaults to the identifier itself and the scheme to
-/// [`DEFAULT_LOCATION_SCHEME`], exactly as upstream defaults them. The URL is carried as text —
-/// the reference performs no validation, and the reply's meaning belongs to its consumer.
+/// [`DEFAULT_LOCATION_SCHEME`], exactly as upstream defaults them. The URL is carried as text,
+/// unvalidated — the reply's meaning belongs to its consumer.
 ///
 /// # Errors
 ///
@@ -1005,8 +996,7 @@ mod tests {
     #[test]
     fn a_rotation_signs_with_the_inception_count() -> Result<(), Box<dyn Error>> {
         // Property-test regression, permanent: a salty keeper's current count never moves from its
-        // inception count — the `keri-keeping` fixture's pinned quirk — so a rotation to two keys
-        // writes both into the event but signs with one.
+        // inception count, so a rotation to two keys writes both into the event but signs with one.
         let request = CreateIdentifierRequest::new(CreateAlgorithm::Salty {
             passcode: Some(PASSCODE.into()),
             tier: SecurityTier::Low,

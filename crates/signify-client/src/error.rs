@@ -1,9 +1,8 @@
 //! What a client lifecycle can fail at.
 //!
-//! The reference throws strings — `bran must be 21 characters`, `agent does not exist for
-//! controller …`, `commitment to controller AID missing in agent inception event`, `client need to
-//! call connect first`. Each becomes a variant here, except the last, which the type system makes
-//! unreachable.
+//! Each string the reference throws — `bran must be 21 characters`, `agent does not exist for
+//! controller …`, `commitment to controller AID missing in agent inception event` — is a variant
+//! here.
 
 use core::fmt;
 use std::error::Error;
@@ -77,8 +76,7 @@ pub enum ClientError {
     /// The passcode does not derive the signing key of the controller the agent reports.
     ///
     /// Either the passcode is not the one in force — an old passcode after a rotation, or a
-    /// mistyped one — or the configured controller prefix names somebody else's controller. The
-    /// reference adopts the reported event unchecked and fails only on the first signed request.
+    /// mistyped one — or the configured controller prefix names somebody else's controller.
     ControllerKeyMismatch {
         /// The controller the agent reports.
         controller: String,
@@ -106,8 +104,7 @@ pub enum ClientError {
     },
     /// A request returned a non-success status.
     ///
-    /// The reference builds one message out of the method, path, status, status text, and body;
-    /// here the parts stay separate and the body is bounded.
+    /// The status and the body stay separate, and the body is bounded.
     Status {
         /// The status returned.
         status: u16,
@@ -181,17 +178,13 @@ pub enum ClientError {
         source: Box<ApiError>,
     },
     /// An operation was asked for its result before it had finished.
-    ///
-    /// The reference has no such state: its `throwIfFailed` returns a still-running operation
-    /// unchanged, and only `wait` notices.
     OperationPending {
         /// The operation's name, which is also its path segment.
         name: String,
     },
     /// An operation finished unsuccessfully.
     ///
-    /// The reference interpolates all four of these into one thrown string; here they stay apart,
-    /// and the message is bounded because it is remote text.
+    /// The parts stay apart, and the message is bounded because it is remote text.
     OperationFailed {
         /// The operation's name.
         name: String,
@@ -243,10 +236,8 @@ pub enum ClientError {
     },
     /// A credential names an issuer that is not the identifier being used to anchor it.
     ///
-    /// The reference never compares the two: the credential's issuer is `args.i ?? hab.prefix` and
-    /// the anchor is signed by whichever identifier the caller named, so a credential can claim an
-    /// issuer whose key event log contains no anchor for it. No verifier can resolve such a
-    /// credential, so it is refused here before anything is signed.
+    /// Such a credential claims an issuer whose key event log contains no anchor for it. No
+    /// verifier can resolve it, so it is refused before anything is signed.
     CredentialIssuerMismatch {
         /// The issuer the credential names.
         credential: String,
@@ -266,17 +257,15 @@ pub enum ClientError {
     /// A registry, issuance, or revocation was asked for under an identifier that may carry only
     /// establishment events.
     ///
-    /// Such an identifier anchors only in a rotation event, which neither the reference nor this
-    /// port builds. The reference throws `establishment only not implemented` — for a registry,
-    /// after building the whole inception; here nothing is derived and nothing is sent.
+    /// Such an identifier anchors only in a rotation event, which this port does not build. Nothing
+    /// is derived and nothing is sent.
     EstablishmentOnlyIssuer {
         /// The identifier prefix that refused it.
         identifier: String,
     },
     /// An IPEX message was submitted with no recipient at all.
     ///
-    /// The reference sends `"rec":[]`, asking the agent to deliver the message to nobody and
-    /// reporting nothing; here it is a caller mistake rather than a request.
+    /// Asking the agent to deliver a message to nobody is a caller mistake rather than a request.
     NoIpexRecipients {
         /// The route of the message that would have been sent.
         route: &'static str,
@@ -304,9 +293,6 @@ pub enum ClientError {
         found: &'static str,
     },
     /// A group member authorizes no agent, so there is no agent for the group to authorize.
-    ///
-    /// The reference throws `signing.ends.agent is null or undefined` part way through its loop,
-    /// after the members before it were already authorized.
     MemberHasNoAgent {
         /// The member's prefix.
         member: String,
@@ -319,8 +305,7 @@ pub enum ClientError {
     /// A disclosure step was answered as though it were a different step.
     ///
     /// Answering a grant with an agree, or an apply with an admit, produces a message chained to
-    /// something its recipient is not waiting for. Upstream every step takes a bare SAID, so any
-    /// step can be handed to any answer.
+    /// something its recipient is not waiting for.
     WrongDisclosureStep {
         /// The step the method answers.
         expected: &'static str,
@@ -328,9 +313,6 @@ pub enum ClientError {
         found: &'static str,
     },
     /// A notification announced a message but named none.
-    ///
-    /// The reference's waiter ends `?.a.d ?? ''`, so this case reaches its callers as the empty
-    /// string and is built into an answer chained to nothing.
     UnaddressedNotification {
         /// Identifier of the notification.
         notification: String,
@@ -362,8 +344,7 @@ pub enum ClientError {
     },
     /// A key-state listing named no identifier at all.
     ///
-    /// The reference sends `/states?` with nothing after the question mark, which asks for
-    /// nothing; here it is a caller mistake rather than a request.
+    /// A listing that asks for nothing is a caller mistake rather than a request.
     EmptyKeyStateListing,
     /// An identifier's keeper holds no signing key.
     NoSigningKey {
@@ -372,9 +353,7 @@ pub enum ClientError {
     },
     /// Polling gave up before the operation finished.
     ///
-    /// The reference has no such state: its `Operations.wait` is a `while (true)` with no deadline
-    /// and no attempt cap, so an operation the agent never finishes is polled forever. The poller
-    /// here bounds it and reports which bound was reached.
+    /// The poller bounds a wait and reports which bound was reached.
     PollingStopped {
         /// The operation that was being waited on.
         name: String,
@@ -386,18 +365,13 @@ pub enum ClientError {
         elapsed: core::time::Duration,
     },
     /// A challenge strength is not an entropy size BIP39 defines.
-    ///
-    /// The reference stringifies whatever number it is given into the query, so a fraction, a
-    /// negative, or `NaN` reaches the agent as a request no mnemonic generator can satisfy.
     InvalidChallengeStrength {
         /// The value that was asked for.
         bits: u32,
     },
     /// An exchange message's route promises an embed the message does not carry.
     ///
-    /// The reference's thirteen `assert*` functions compare the route and stop, so a message on
-    /// `/multisig/icp` carrying no `icp` block is handed to the caller typed as though it did.
-    /// Here the route selects a shape and the shape is decoded, so the two cannot disagree.
+    /// The route selects a shape and the shape is decoded, so the two cannot disagree.
     ExchangeEmbedMismatch {
         /// The route the message carried.
         route: &'static str,
@@ -408,10 +382,9 @@ pub enum ClientError {
     },
     /// A multisig proposal's attribute block is missing a label its route requires.
     ///
-    /// The reference declares `gid` on all eight multisig routes and `smids` on the three that
-    /// name members, and checks neither. A label that is present but is not a list of qualified
-    /// prefixes reports the same way an absent one does, so a malformed member list can never read
-    /// as an unset one.
+    /// `gid` is required on all eight multisig routes and `smids` on the three that name members. A
+    /// label that is present but is not a list of qualified prefixes reports the same way an absent
+    /// one does, so a malformed member list can never read as an unset one.
     MissingGroupAttribute {
         /// The route the message carried.
         route: &'static str,
@@ -420,9 +393,8 @@ pub enum ClientError {
     },
     /// A group inception named the local member nowhere among its participants.
     ///
-    /// The reference never compares them: it passes the member's habitat to `create` and the
-    /// participant list to `send`, so a member can propose a group it is not in — and then hold a
-    /// key the group's own event does not name.
+    /// A member that proposed a group it is not in would hold a key the group's own event does not
+    /// name.
     LocalMemberNotAParticipant {
         /// The local member's prefix.
         member: String,
@@ -430,21 +402,17 @@ pub enum ClientError {
     /// A group inception named only the local member.
     ///
     /// There is nobody to propose to and no signature but this one, which is an identifier rather
-    /// than a group. The reference sends the proposal to itself.
+    /// than a group.
     LonelyGroup,
     /// The agent lists no signing member for a group.
     ///
-    /// A proposal that names no members is answered by asking the agent who they are, and an
-    /// empty answer leaves nobody to sign. The reference reads `members.signing.map(…)` and would
-    /// send the proposal to an empty list.
+    /// A proposal that names no members is answered by asking the agent who they are, and an empty
+    /// answer leaves nobody to sign.
     NoRecordedMembers {
         /// The group's local alias.
         group: String,
     },
     /// A group inception named a member the agent knows no key state for.
-    ///
-    /// The reference reads `states[0]` without checking there is one, so an unknown participant
-    /// reaches the group's key list as `undefined`.
     UnknownGroupMember {
         /// The member whose key state was missing.
         member: String,
@@ -455,10 +423,6 @@ pub enum ClientError {
         found: &'static str,
     },
     /// A delegation approval was asked to anchor nothing.
-    ///
-    /// The reference declares its anchor optional and wraps a non-array in one, so `approve(name)`
-    /// with no anchor sends `"a": [null]` — an approval of nothing, which is the only body its own
-    /// unit test publishes for this endpoint.
     NoDelegationSeals,
     /// An event that is not a delegated inception was offered as one awaiting approval.
     NotADelegatedInception {
@@ -498,10 +462,7 @@ pub enum ClientError {
     /// A member built an event that is not the event it was asked to sign.
     ///
     /// Every member of a group builds the same event independently, so a disagreement about one
-    /// field of it produces a different digest and the group never converges. The reference
-    /// compares nothing anywhere — `multisig.test.ts` has its joining member rebuild a rotation
-    /// from its own key states and sign whatever comes out — so this failure has no upstream
-    /// counterpart.
+    /// field of it produces a different digest and the group never converges.
     ProposalMismatch {
         /// The digest the proposal carried.
         proposed: String,
@@ -509,33 +470,26 @@ pub enum ClientError {
         built: String,
     },
     /// A group request was proposed with no signature at all.
-    ///
-    /// The reference's `Groups.sendRequest` declares `sigs: string[]` and sends whatever it is
-    /// given; its own unit test sends `[]`, which asks the agent to relay to every group member a
-    /// proposal nobody signed.
     UnsignedGroupRequest,
     /// A group join named no signing member.
     ///
-    /// The reference sends empty member lists unchallenged, which asks the agent to rotate a group
-    /// into having no signers. An empty **rotation**-member list is allowed, because a
-    /// single-signature rotation writes one and the identifier family reproduces it.
+    /// An empty **rotation**-member list is allowed, because a single-signature rotation writes one
+    /// and the identifier family reproduces it.
     EmptyGroupMembers,
     /// An exchange message was submitted with no recipient at all.
     ///
-    /// The reference's `sendFromEvents` sends `"rec":[]` unchallenged — its own unit test does
-    /// exactly that — while `send` throws, and only because its loop cannot run. Here both refuse
-    /// it: asking the agent to deliver a message to nobody is a caller mistake, which is the same
+    /// Asking the agent to deliver a message to nobody is a caller mistake, which is the same
     /// reasoning applied to an IPEX submission.
     NoExchangeRecipients,
     /// An exchange message was submitted under no topic at all.
     ///
     /// The topic is what the agent files the recipient's notification under, so an empty one asks
-    /// for a notification nobody can find. The reference sends it unchallenged.
+    /// for a notification nobody can find.
     EmptyExchangeTopic,
     /// A challenge verification named no words at all.
     ///
-    /// The reference sends `{"words":[]}`, asking the agent to confirm that an identifier signed
-    /// nothing; here it is a caller mistake rather than a request.
+    /// Asking the agent to confirm that an identifier signed nothing is a caller mistake rather
+    /// than a request.
     EmptyChallengeWords,
     /// A module's own stored parameter is a number this port cannot write exactly.
     ///

@@ -1,30 +1,21 @@
 //! Building one request: a URL from a base and typed components, and a body that names its type.
 //!
-//! The pinned reference has no request builder. `SignifyClient.fetch` concatenates a base URL with
-//! a path string its endpoint modules already assembled, and those modules assemble it with
-//! template literals — `` `/identifiers/${encodeURIComponent(name)}` `` in two places and
-//! `` `/operations/${name}` `` in forty-one others. This module is the typed replacement: a
-//! [`ResourcePath`] is a list of components, and **every dynamic component is encoded exactly
+//! A [`ResourcePath`] is a list of components, and **every dynamic component is encoded exactly
 //! once**.
 //!
 //! # Why encoding is not optional here
 //!
-//! Only `app/aiding.ts`'s `get` and `update` call `encodeURIComponent`. Everywhere else a caller's
-//! value goes into the path or the query raw, so a value holding `/`, `?`, `#`, or `..` changes
-//! which resource is addressed: the reference's own `operations().get("../identifiers")` sends
-//! `GET /operations/../identifiers`, and its `keyStates().get("a&b=c")` sends
-//! `GET /states?pre=a&b=c` with a second parameter the caller never wrote. The request signature
-//! covers the `@path` component, so this also changes what a signature covers. Those requests are
-//! recorded in `fixtures/http-request-response/v1.json` and deliberately not reproduced.
+//! A raw value holding `/`, `?`, `#`, or `..` would change which resource is addressed. The
+//! request signature covers the `@path` component, so it would also change what a signature
+//! covers.
 //!
 //! # What this module does not do
 //!
 //! It does not sign: applying the `Signature`, `Signature-Input`, `Signify-Resource`, and
 //! `Signify-Timestamp` headers to a finished request is
-//! [`SigningTransport`](crate::signature::transport::SigningTransport)'s, which is why the header
-//! order a request leaves here with is this builder's own and not the reference's wire order.
-//! Header order does not affect a signature — the base's order comes from the covered-fields list
-//! in [`crate::signature::input`], not from the collection.
+//! [`SigningTransport`](crate::signature::transport::SigningTransport)'s. Header order does not
+//! affect a signature — the base's order comes from the covered-fields list in
+//! [`crate::signature::input`], not from the collection.
 //!
 //! It also does not serialize: a JSON body arrives here as bytes a caller already produced, so no
 //! serialization dependency reaches this crate and the domain records stay in `keria-types`.
@@ -67,9 +58,8 @@ pub const MAX_RANGE_UNIT_BYTES: usize = 32;
 /// Returns whether a byte stays unescaped in a path component.
 ///
 /// The set is the ASCII alphanumerics plus `-_.~`. KERIA verifies signatures over a path rebuilt
-/// with Python's `quote`, which escapes `!*'()` where JavaScript's `encodeURIComponent` does not;
-/// a signature over the unescaped form is refused with a 401. `.` is in the set, so a component of
-/// `..` stays as it is.
+/// with Python's `quote`, which escapes `!*'()`; a signature over the unescaped form is refused
+/// with a 401. `.` is in the set, so a component of `..` stays as it is.
 const fn is_component_unreserved(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~')
 }
@@ -150,9 +140,7 @@ pub fn encode_query_component(value: &str) -> String {
 
 /// A request path and query, with every component already encoded exactly once.
 ///
-/// This is the typed replacement for the reference's `path` local: the value its endpoint modules
-/// assemble, `SignifyClient.fetch` appends to a base URL, and a request signature covers as `@path`
-/// after splitting the query off.
+/// A base URL is joined with it, and a request signature covers its path as `@path`.
 ///
 /// ```
 /// use signify_http::request::ResourcePath;
@@ -207,8 +195,7 @@ impl ResourcePath {
 
     /// Returns the query without its `?`, when the path carries one.
     ///
-    /// A path built with no parameters has no query and no delimiter, where the reference emits a
-    /// bare trailing `?`.
+    /// A path built with no parameters has no query and no delimiter.
     #[must_use]
     pub fn query(&self) -> Option<&str> {
         let start = self.query_start?.checked_add(1)?;
@@ -241,12 +228,11 @@ impl ResourcePathBuilder {
     /// # A component of exactly `.` or `..` is preserved
     ///
     /// `.` is unreserved, so it is not escaped. A caller naming an identifier `..` therefore still
-    /// produces `/identifiers/..`, as the reference does. What a component can no longer do is
-    /// *introduce* a dot segment: the reference's `operations().get("../identifiers")` becomes two
-    /// components there and one — `..%2Fidentifiers` — here. Nothing in this crate's URL or
-    /// transport stack resolves a dot segment, so the path signed is the path sent; an
-    /// intermediary that normalizes would address a different resource, which is a deployment
-    /// concern the live KERIA integration runs confirm.
+    /// produces `/identifiers/..`, as the reference does. What a component cannot do is
+    /// *introduce* a dot segment: `../identifiers` stays one component, `..%2Fidentifiers`.
+    /// Nothing in this crate's URL or transport stack resolves a dot segment, so the path signed
+    /// is the path sent; an intermediary that normalizes would address a different resource,
+    /// which is a deployment concern the live KERIA integration runs confirm.
     #[must_use]
     pub fn segment(mut self, value: &str) -> Self {
         self.segments.push(encode_path_component(value));
@@ -760,9 +746,8 @@ impl fmt::Display for RangeUnit {
 
 /// An inclusive range of item positions, as KERIA's `Range` header spells it.
 ///
-/// The reference sends `` `${typ}=${start}-${end}` `` and defaults to `0-24`. It never checks that
-/// the positions are ordered, so `list(30, 10)` sends `aids=30-10`; that is refused here, because
-/// nothing in the protocol gives a descending range a meaning.
+/// The reference sends `` `${typ}=${start}-${end}` `` and defaults to `0-24`. A descending range
+/// is refused, because nothing in the protocol gives it a meaning.
 ///
 /// ```
 /// use signify_http::request::{ItemRange, RangeUnit};
@@ -901,9 +886,8 @@ impl ResourceRequestBuilder {
 
     /// Declares a content type without setting a body.
     ///
-    /// The reference sets `Content-Type: application/json` on every request including a `GET` that
-    /// carries nothing, so declaring one without the other stays expressible — but it is never
-    /// implied, which is why it takes its own call.
+    /// Declaring one without the other stays expressible, as the reference does on a `GET`, but
+    /// it is never implied, which is why it takes its own call.
     #[must_use]
     pub fn content_type(mut self, media_type: MediaType) -> Self {
         self.content_type = Some(media_type);
@@ -1199,7 +1183,6 @@ mod tests {
 
     #[test]
     fn an_empty_query_has_no_delimiter() -> Result<(), Box<dyn Error>> {
-        // The reference emits a bare `/contacts?` here.
         let path = ResourcePath::builder().segment("contacts").build()?;
         assert_eq!(path.as_str(), "/contacts");
         assert_eq!(path.query(), None);
@@ -1214,7 +1197,7 @@ mod tests {
         assert_eq!(dotted.path(), "/identifiers/..");
         assert_eq!(ResourcePath::builder().segment(".").build()?.path(), "/.");
 
-        // What is closed is the reference's actual defect: a component becoming two.
+        // What is closed is a component becoming two.
         let traversal = ResourcePath::builder()
             .segment("operations")
             .segment("../identifiers")
@@ -1472,7 +1455,7 @@ mod tests {
         assert_eq!(aids.to_string(), "aids");
         assert_eq!(RangeUnit::from_str("notes")?.as_str(), "notes");
 
-        // The reference sends `aids=30-10` for this; nothing gives it a meaning.
+        // Nothing gives a descending range a meaning.
         assert!(matches!(ItemRange::new(30, 10), Err(RequestError::InvalidRange { .. })));
         for unit in ["", "a b", "aids ", "a/b", "a@b"] {
             assert!(RangeUnit::new(unit).is_err(), "{unit:?} was accepted");

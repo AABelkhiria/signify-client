@@ -200,9 +200,7 @@ pub struct DerivedKey {
 
 /// A set of freshly created keys.
 ///
-/// The two variants are what keeps the reference's "if paths are provided, they must be the same
-/// length as signers" check from being needed: a derived set carries one path per key by
-/// construction, and a random set has no paths at all.
+/// A derived set carries one path per key by construction, and a random set has no paths at all.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum CreatedKeys {
@@ -359,9 +357,8 @@ impl RandyKeyCreator {
 
 /// Either way of creating a set of keys.
 ///
-/// The reference's `Creatory` takes any of the four algorithms and throws for two of them; this
-/// enum has exactly the two that work, so the failure moves to the point where the algorithm is
-/// chosen rather than the point where a key is needed.
+/// This enum has exactly the two algorithms that create keys, so the failure moves to the point
+/// where the algorithm is chosen rather than the point where a key is needed.
 ///
 /// ```
 /// use keri_cesr::crypto::salt::{KeyDerivationProfile, Salt, SecurityTier};

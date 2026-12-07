@@ -113,8 +113,7 @@ impl Default for RandyKeeperRequest {
 
 /// What to build a keeper for.
 ///
-/// This replaces the reference's `new(algo, pidx, kargs)`, whose third argument is an untyped bag
-/// read with string keys. Its `Unknown algo` failure is unrepresentable here.
+/// These are the arguments of the reference's `new(algo, pidx, kargs)`.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum KeeperRequest<'states> {
@@ -241,8 +240,7 @@ impl KeeperFactory {
 
     /// Builds the keeper an existing identifier record describes.
     ///
-    /// This is the reference's `get(aid)`. Its `No algo specified` failure is unrepresentable: the
-    /// identifier record names exactly one key manager or does not decode.
+    /// This is the reference's `get(aid)`.
     ///
     /// # Errors
     ///

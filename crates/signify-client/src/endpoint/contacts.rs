@@ -10,18 +10,14 @@
 //!
 //! # Half a filter is not a filter
 //!
-//! `list(group?, filterField?, filterValue?)` upstream appends the filter only when *both* halves
-//! are given, so `list(undefined, 'alias')` asks for a filtered listing and is answered with an
-//! unfiltered one — a mistake that succeeds. Here the two are one [`ContactFilter`], so naming a
-//! field without a value cannot be written. The group stays independent, because it genuinely is.
+//! The field and the value are one [`ContactFilter`], so naming a field without a value cannot be
+//! written. The group stays independent, because it genuinely is.
 //!
 //! # A contact's identifier is an identifier
 //!
-//! All four single-contact paths are `'/contacts/' + pre` with no encoding, so a value carrying `/`
-//! or `?` addresses a different resource — the `http-request-response` fixture recorded
-//! `contacts().delete("a/b")` reaching two segments — and request signing covers `@path`. Here the
-//! argument is the validated [`IdentifierPrefix`], which cannot hold a delimiter, and the request
-//! builder would encode it exactly once even if it could. See `fixtures/client-contacts/`.
+//! All four single-contact paths are `/contacts/{prefix}`. The argument is the validated
+//! [`IdentifierPrefix`], which cannot hold a delimiter, and the request builder encodes it exactly
+//! once. See `fixtures/client-contacts/`.
 
 use keri_protocol::prefix::IdentifierPrefix;
 use keri_protocol::serialization::Sad;
@@ -54,12 +50,10 @@ pub const ALIAS_FIELD: &str = "alias";
 
 /// Which contacts a listing should return.
 ///
-/// The reference takes the field and the value as two separate optional arguments and writes them
-/// only when both are present, so half a filter is silently no filter. Keeping them together makes
-/// that unrepresentable.
+/// The field and the value travel together, so half a filter is unrepresentable.
 ///
-/// The value's meaning is the agent's: the reference's own helper passes `^alice$`, so KERIA
-/// matches it as a regular expression rather than for equality. Nothing here interprets it.
+/// The value's meaning is the agent's: KERIA matches it as a regular expression rather than for
+/// equality. Nothing here interprets it.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ContactFilter {
     /// The contact field to match on; the reference's `filterField`.
@@ -111,10 +105,7 @@ impl<'client> Contacts<'client> {
 
     /// Lists the agent's contacts, optionally by group and by one field's value.
     ///
-    /// A listing with neither addresses `/contacts`, where the reference addresses `/contacts?` —
-    /// the same deliberate difference as an unfiltered `/operations` listing: an empty query is not
-    /// a distinct resource, and the request builder cannot spell one. The signed path is identical
-    /// either way.
+    /// A listing with neither addresses `/contacts`.
     ///
     /// There is no paging: the agent answers with every match in one body, bounded only by
     /// the transport's response-body limit.
@@ -156,10 +147,9 @@ impl<'client> Contacts<'client> {
 
     /// Files a new contact under one identifier.
     ///
-    /// `info` is an ordered document, which is what the identifier family settled a request body is
-    /// here: the reference hands the caller's object literal to `JSON.stringify`, so the field
-    /// order on the wire is the caller's. Any field the agent does not recognise is stored and
-    /// comes back in [`Contact::additional`](keria_types::api::Contact::additional).
+    /// `info` is an ordered document, so the field order on the wire is the caller's. Any field the
+    /// agent does not recognise is stored and comes back in
+    /// [`Contact::additional`](keria_types::api::Contact::additional).
     ///
     /// # Errors
     ///
@@ -267,7 +257,6 @@ mod tests {
     #[test]
     fn an_unfiltered_listing_omits_the_references_bare_question_mark() -> Result<(), Box<dyn Error>> {
         let path = listing(None, None)?;
-        // Upstream concatenates `'?' + params.toString()` unconditionally, so it sends `/contacts?`.
         assert_eq!(path.as_str(), "/contacts");
         assert_eq!(path.query(), None);
         assert_eq!(path.path(), "/contacts");
@@ -287,7 +276,6 @@ mod tests {
 
     #[test]
     fn a_filter_always_writes_both_halves_or_neither() -> Result<(), Box<dyn Error>> {
-        // Upstream `list(undefined, 'alias')` drops the filter entirely and answers unfiltered.
         // There is no value of this type that names a field without a value.
         let filter = ContactFilter::new("alias", "");
         let path = listing(None, Some(&filter))?;
@@ -302,8 +290,7 @@ mod tests {
 
     #[test]
     fn a_filter_value_can_never_add_a_query_parameter() -> Result<(), Box<dyn Error>> {
-        // The reference encodes this one — `URLSearchParams`, not interpolation — so this agrees
-        // with it rather than diverging.
+        // Encoded, as the reference encodes it.
         let filter = ContactFilter::new("alias", "a&b=c");
         let path = listing(None, Some(&filter))?;
         assert_eq!(path.as_str(), "/contacts?filter_field=alias&filter_value=a%26b%3Dc");
@@ -362,7 +349,6 @@ mod tests {
 
     #[test]
     fn an_answer_of_the_wrong_shape_is_refused() {
-        // The reference casts each of these to `Contact` and hands it to the caller.
         for wrong in [
             r#"{"unexpected":true}"#,
             r#"{"alias":"John Doe"}"#,

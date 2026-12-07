@@ -9,12 +9,10 @@
 //! other one had to decide what happens when that something carries a delimiter. This one does
 //! not: the path is the constant `/config`, so there is nothing to encode and nothing to validate.
 //!
-//! # The answer is decoded, not cast
+//! # The answer is decoded
 //!
-//! `get` upstream returns `res.json()` typed as `AgentConfig`, which is a compile-time claim about
-//! a run-time value: an agent answering `{"iurls": "not-a-list"}` produces a value a caller will
-//! read as configuration. Here the answer is decoded, so it either is an [`AgentConfig`] or is
-//! [`ClientError::Api`]. See `fixtures/client-config/`.
+//! The answer either is an [`AgentConfig`] or is [`ClientError::Api`]. See
+//! `fixtures/client-config/`.
 
 use keria_types::api::AgentConfig;
 use signify_http::request::ResourcePath;
@@ -101,7 +99,7 @@ mod tests {
     #[test]
     fn an_undeclared_field_is_ignored_rather_than_kept() -> Result<(), Box<dyn Error>> {
         // The generated API types' rule for a schema with no index signature: unknown fields are
-        // ignored. The reference's `res.json()` keeps them, so a caller there can read one.
+        // ignored.
         let config: AgentConfig = serde_json::from_str(r#"{"iurls":[],"curls":["http://x"],"unknown":7}"#)?;
         assert_eq!(config.introduction_urls, Some(Vec::new()));
         assert_eq!(serde_json::to_string(&config)?, r#"{"iurls":[]}"#);
@@ -110,7 +108,6 @@ mod tests {
 
     #[test]
     fn an_answer_of_the_wrong_shape_is_refused() {
-        // The reference casts every one of these to `AgentConfig` and hands it to the caller.
         for wrong in [
             r#"{"iurls":"not-a-list"}"#,
             r#"{"iurls":[1,2]}"#,

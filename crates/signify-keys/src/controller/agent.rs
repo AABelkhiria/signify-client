@@ -76,8 +76,7 @@ impl Agent {
         };
         match state.next_key_digests.as_slice() {
             [only] => {
-                // The reference parses the digest and then discards it; the validation is what
-                // matters, so it is kept without the value.
+                // Parsed for validation only; the value is not kept.
                 keri_cesr::crypto::digest::Digest::from_qb64(only)?;
             }
             digests => {

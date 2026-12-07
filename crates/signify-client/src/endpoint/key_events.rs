@@ -6,10 +6,8 @@
 //!
 //! # A prefix is a prefix, not a string
 //!
-//! The reference interpolates its argument straight into the query — `` `/events?pre=${pre}` `` —
-//! so a value carrying `&` adds a parameter and one carrying `#` truncates the query into a
-//! fragment. Here the argument is a validated [`IdentifierPrefix`], and [`ResourcePath`] would
-//! encode it exactly once even if it were not. See `fixtures/client-key-state/`.
+//! The argument is a validated [`IdentifierPrefix`], and [`ResourcePath`] encodes it exactly once.
+//! See `fixtures/client-key-state/`.
 
 use keri_protocol::prefix::IdentifierPrefix;
 use keria_types::api::KeyEventRecord;
@@ -92,8 +90,7 @@ mod tests {
 
     #[test]
     fn a_value_that_would_inject_a_parameter_is_not_a_prefix() {
-        // The reference accepts any string here and interpolates it raw, so `E&pre=EOTHER#x`
-        // becomes a second `pre` parameter and a fragment. There is no such value of this type.
+        // There is no value of this type that adds a parameter or a fragment.
         for hostile in [
             "E&pre=EOTHER#x",
             "",

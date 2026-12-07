@@ -7,36 +7,17 @@
 //! the **new** key, opens each secret with the old decrypter, and seals it again with the new one,
 //! having first checked that the new seed belongs to the new key.
 //!
-//! **The reference moves only the first.** `Controller.rotate` derives one signer from
-//! `this.salter` — the *old* salt — and uses it for the decrypter (correct) and the encrypter
-//! (which therefore never rotates); the salt it seals is the old one too, and the controller's own
-//! salt is left behind while its keys move. Driven, the payload that rotation produces **cannot be
-//! opened by the new passcode at all**, so a client that rotated and reconnected could not read its
-//! own identifiers — and the old passcode still opens everything. Nothing upstream exercises it:
-//! the one test that calls `rotate` passes an empty identifier list, so the whole re-encryption
-//! path is dead in its suite.
-//!
 //! This module follows keripy. The encrypter derives from the new salt, `sealed_salt` carries the
-//! **new** salt, and the controller's stored salt moves with its keys — which the fix requires,
-//! since material sealed to the new passcode cannot be opened by the old one a second time round.
+//! **new** salt, and the controller's stored salt moves with its keys, since material sealed to
+//! the new passcode cannot be opened by the old one a second time round.
 //!
 //! # The rotation follows the log, as keripy requires
 //!
-//! **The reference always claims sequence number one.** `Controller.rotate` calls `rotate()`
-//! without an `sn`, so the builder's default of `1` is written whatever the log holds, while the
-//! prior digest is the controller's *current* event. Connecting a client approves its agent's
-//! delegation with an interaction at sequence one, so every connected client's rotation is a `rot`
-//! at sequence one whose prior is that interaction. keripy's `Kever.rotate` reads a rotation at the
-//! log's current sequence number as a **recovery** that supersedes the interaction, requires its
-//! prior to be the event *before* it — the inception — and refuses it: `Invalid recovery attempt:
-//! Mismatch recovery event prior dig`. A live KERIA answers `500`. Nothing upstream notices,
-//! because the one test that rotates mocks the agent.
-//!
-//! Here the rotation is built at the **current sequence number plus one**, with the current event's
+//! The rotation is built at the **current sequence number plus one**, with the current event's
 //! digest as its prior — keripy's ordinary rotation — and a rotation the agent accepts becomes the
-//! controller's current event, so a second rotation chains on the first. Everything else is the
-//! reference's byte for byte: the `["1","0"]` weighted threshold, the key order, the signature
-//! placements, and the payload's field names.
+//! controller's current event, so a second rotation chains on the first. The `["1","0"]` weighted
+//! threshold, the key order, the signature placements, and the payload's field names are the
+//! reference's byte for byte.
 
 use keri_cesr::crypto::cipher::{Ciphertext, Decrypter, Encrypter};
 use keri_cesr::crypto::digest::{Digest, DigestAlgorithm};
@@ -83,14 +64,13 @@ pub enum ReEncryptedKeyState {
 #[derive(Debug)]
 pub struct PasscodeRotation {
     /// The rotation event, at the sequence number after the controller's current event and with
-    /// that event's digest as its prior. The reference always writes `s = "1"`, which a KERI log
-    /// that has moved past its inception refuses; see the module documentation.
+    /// that event's digest as its prior.
     pub rotation: KeyEvent,
     /// The two indexed signatures, in the reference's order: the old committed-to key signing at
     /// position one with prior position zero, then the new key signing at position zero.
     pub signatures: Vec<IndexedSignature>,
     /// The controller's **new** salt, sealed to the **new** passcode's encryption key; the wire's
-    /// `sxlt`. The reference seals the old salt under the old key. See the module documentation.
+    /// `sxlt`.
     pub sealed_salt: Ciphertext,
     /// Each identifier's re-sealed key material, in input order; the wire's `keys` map.
     pub re_encrypted: Vec<(String, ReEncryptedKeyState)>,
@@ -152,16 +132,14 @@ impl Controller {
     /// The new signing key derives from the new passcode at this controller's rotation index, the
     /// old committed-to key co-signs with weight zero, and every supplied identifier's key material
     /// is opened with the **old** passcode's key and sealed again with the **new** one — as
-    /// keripy's `updateAeid` does, and as the module documentation explains the reference does not.
+    /// keripy's `updateAeid` does.
     ///
     /// On success the controller's signer, next signer, keys, next digests, **and stored salt**
-    /// move to the new passcode. Moving the salt is what the sealing fix requires: material sealed
-    /// to the new passcode cannot be opened by the old one, so a controller that kept its old salt
-    /// could rotate exactly once. The rotation also becomes the controller's **current event**, so
-    /// a second rotation is built after it; the reference leaves its event behind and would rebuild
-    /// the same sequence number again. The rotation index does not move: an agent reports none,
-    /// so a reconnecting client derives at index zero from the new passcode, which is exactly the
-    /// key the rotation put first.
+    /// move to the new passcode: material sealed to the new passcode cannot be opened by the old
+    /// one, so a controller that kept its old salt could rotate exactly once. The rotation also
+    /// becomes the controller's **current event**, so a second rotation is built after it. The
+    /// rotation index does not move: an agent reports none, so a reconnecting client derives at
+    /// index zero from the new passcode, which is exactly the key the rotation put first.
     ///
     /// # Errors
     ///
@@ -212,8 +190,8 @@ impl Controller {
         // The new passcode's chain, at the same indices.
         let new_salt = salt_from_passcode(new_passcode, self.tier)?;
 
-        // The rotation moves the encryption as well as the signing keys. The reference seals with
-        // the old passcode's key; keripy builds its encrypter from the new one, and so does this.
+        // The rotation moves the encryption as well as the signing keys: keripy builds its
+        // encrypter from the new passcode's key, and so does this.
         let (encrypter, decrypter) = self.sealing_keys(&new_salt, self.tier)?;
 
         let (new_signer, new_next_signer) = {
@@ -230,12 +208,11 @@ impl Controller {
         let keys = vec![new_signer.verifier().qb64()?, old_committed.verifier().qb64()?];
         let next_digest = Digest::derive(DigestAlgorithm::Blake3_256, &new_next_signer.verifier().qb64_bytes()?);
 
-        // The reference's event but for its sequence number: the new key carries the whole weight,
-        // the old committed-to key carries none, and the threshold is spelled exactly as the
-        // reference's `isith: ['1', '0']`. The reference writes the builder's default `s` of one
-        // whatever the log holds; keripy reads a rotation at the current sequence number as a
-        // recovery and refuses it unless its prior is the event before, so this one follows the
-        // log — the next sequence number, after the event its prior names.
+        // The new key carries the whole weight, the old committed-to key carries none, and the
+        // threshold is spelled exactly as the reference's `isith: ['1', '0']`. keripy reads a
+        // rotation at the current sequence number as a recovery and refuses it unless its prior
+        // is the event before, so this one follows the log — the next sequence number, after the
+        // event its prior names.
         let sequence_number = self
             .current_sequence_number()
             .checked_add(1)
@@ -300,10 +277,8 @@ impl Controller {
 
     /// Moves this controller onto a planned rotation and returns the artifacts to send.
     ///
-    /// The reference replaces the signers, keys, and digests and leaves its salt and its event
-    /// behind, so its controller's salt and its keys disagree from there on, and its next rotation
-    /// is built at the same place in the log. Here all of them move together: the salt because the
-    /// sealing fix requires it, and the rotation becomes the current event so the log goes on.
+    /// The signers, keys, digests, salt, and current event all move together: the salt because
+    /// material is now sealed to the new passcode, and the event so the log goes on.
     ///
     /// # Errors
     ///
@@ -550,8 +525,7 @@ mod tests {
         let rotation = controller.rotate_passcode(NEW_PASSCODE, &[])?;
         let sad = rotation.rotation.sad();
         assert_eq!(rotation.rotation.kind(), EventKind::Rotation);
-        // A fresh controller sits at its inception, so the next sequence number is one — the same
-        // value the reference always writes, which is why its one mocked test never noticed.
+        // A fresh controller sits at its inception, so the next sequence number is one.
         assert_eq!(sad.get_text("s"), Some("1"));
         assert_eq!(sad.get_text("p"), Some(inception_said.qb64()?.as_str()));
         assert_eq!(
@@ -605,8 +579,7 @@ mod tests {
         let opened = new_decrypter.decrypt_salt(&rotation.sealed_salt, SecurityTier::Low)?;
         assert_eq!(opened.expose_qb64()?.as_str(), new_salt_qb64);
 
-        // And the passcode being left behind opens nothing. The reference seals the old salt under
-        // this same key, producing a payload the new passcode cannot open at all.
+        // And the passcode being left behind opens nothing.
         assert!(
             prior_decrypter
                 .decrypt_salt(&rotation.sealed_salt, SecurityTier::Low)
@@ -625,7 +598,7 @@ mod tests {
         let rotation = controller.rotate_passcode(NEW_PASSCODE, &[])?;
 
         // Keys and digests move to the new passcode's chain, and the rotation becomes the current
-        // event — the reference leaves its event behind. The rotation index does not move.
+        // event. The rotation index does not move.
         assert_eq!(controller.current_keys().len(), 2);
         assert_ne!(controller.current_keys(), old_keys.as_slice());
         assert_ne!(controller.next_digests(), old_digests.as_slice());

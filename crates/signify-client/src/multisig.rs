@@ -31,30 +31,14 @@
 //! with the digest it was shown**, refusing to sign a different event. An interaction reads the
 //! seals from the proposal and compares the same way.
 //!
-//! **The reference compares nothing, anywhere.** Its joining members rebuild a rotation from their
-//! own key states and sign whatever comes out; where two members' states differ they sign different
-//! events, the group never rotates, and nothing says so. The `client-multisig-events` fixture
-//! drives exactly that.
-//!
 //! # A delegation approval anchors every seal it was shown
 //!
-//! The reference's `delegateMultisig` reads `ixn.a[0]` — the first seal and no other — where its
-//! own plain interaction round reads the same field whole. A delegator group anchoring two
-//! delegations in one event therefore has the second silently dropped by every member but the
-//! initiator. And the one check it does perform fires *after* the approval is posted, comparing the
-//! first seal of what it built against the whole anchor it was given: a two-seal approval reaches
-//! the delegator's log, then throws, and the peers are never told. Here the seals are checked
-//! before anything is written and all of them are anchored.
+//! The seals are checked before anything is written and all of them are anchored.
 //!
 //! # A joining member reads the proposal
 //!
-//! The registry, issuance, and revocation rounds are where the reference stops reading altogether.
-//! `createRegistryMultisig` and `issueCredentialMultisig` **wait for a notification, discard its
-//! SAID, and then build from their own arguments** — no `getRequest`, no comparison, nothing read.
-//! So two members handed a different nonce create different registries, and two handed different
-//! attributes issue different credentials, and in both cases the group simply never reaches its
-//! threshold. Here the nonce and the credential are read out of the proposal, and what this member
-//! derives is compared with what it was shown.
+//! In the registry, issuance, and revocation rounds the nonce and the credential are read out of
+//! the proposal, and what this member derives is compared with what it was shown.
 //!
 //! # A group's IPEX rounds read their timestamp out of the proposal
 //!
@@ -63,33 +47,25 @@
 //! under the group's alias and announced under the member's, and the announcement carries it whole
 //! in [`EXCHANGE_SLOT`] with the group's establishment seal over the member's signature.
 //!
-//! The announcement also names the members in `smids` and `rmids`, as every event round's does.
-//! The reference's `grantMultisig` and `admitMultisig` write `{ gid }` alone and hand the peers to
-//! the helper as an argument; a joining member here has no such argument, and the group's record
-//! cannot supply one — its `keys` are signing keys, not identifiers. So the members travel in the
-//! proposal, and a proposal that names none (the reference's) is answered by asking the agent for
-//! its listing of them, exactly as `multisigIssue` and `multisigRevoke` do.
+//! The announcement also names the members in `smids` and `rmids`, as every event round's does: a
+//! joining member has no peer list of its own, and the group's record cannot supply one — its
+//! `keys` are signing keys, not identifiers. A proposal that names none is answered by asking the
+//! agent for its listing of them, exactly as `multisigIssue` and `multisigRevoke` do.
 //!
 //! An IPEX message's SAID covers **its timestamp**, so two members stamping their own clocks build
-//! two different messages. The reference's helpers take the stamp as an argument and its holder test
-//! reads a module-level `TIME` constant, so both members agree only because one process handed them
-//! the same value; `assert.equal(admitResult1.admitSaid, admitResult2.admitSaid)` passes there and
-//! would fail in any real deployment. Here [`Multisig::accept_admittance`] takes no timestamp at
-//! all — it reads the stamp, the recipient, the text, and the grant being acknowledged out of the
-//! proposal, and compares the SAID it derives with the one it was shown.
+//! two different messages. [`Multisig::accept_admittance`] takes no timestamp at all — it reads the
+//! stamp, the recipient, the text, and the grant being acknowledged out of the proposal, and
+//! compares the SAID it derives with the one it was shown.
 //!
 //! # A group reaches its members' agents only once it authorizes them
 //!
 //! A group identifier has no agent endpoint until its members authorize one, so until then nothing
-//! addressed to the group gets past the sender's own agent. The reference's `addEndRoleMultisig`
-//! authorizes **every signing member's agent** — one end-role reply per agent, each announced on
-//! [`REPLY_ROUTE`] with the reply in [`REPLY_SLOT`] under the group's establishment seal — and so
-//! does [`Multisig::propose_agent_end_roles`]. A joining member of the reference waits for as many
-//! notifications as there are signing members, **discards them**, and builds its replies from its
-//! own timestamp argument, so two members stamping differently sign different replies, and a group
-//! whose threshold needs more than one member authorizes nobody. [`Multisig::accept_end_role`]
-//! takes no timestamp: it reads the stamp, the role, and the endpoint out of the proposal and
-//! compares the reply it derives with the one it was shown.
+//! addressed to the group gets past the sender's own agent. As the reference's `addEndRoleMultisig`
+//! does, [`Multisig::propose_agent_end_roles`] authorizes **every signing member's agent** — one
+//! end-role reply per agent, each announced on [`REPLY_ROUTE`] with the reply in [`REPLY_SLOT`]
+//! under the group's establishment seal. [`Multisig::accept_end_role`] takes no timestamp: it reads
+//! the stamp, the role, and the endpoint out of the proposal and compares the reply it derives with
+//! the one it was shown.
 //!
 //! The two halves are not tied to a leader. A member may propose every agent and also accept every
 //! proposal it is shown, which is what a notification-driven wallet does: each member proposes once
@@ -105,20 +81,15 @@
 //! # The route names the embed
 //!
 //! Every announcement here carries the embed slot its route names, because the two travel together
-//! in one value. Upstream they do not: of the three sends that carry a rotation, only the
-//! initiator's uses `/multisig/rot` — both joining members send the same `rot` embed under
-//! [`INTERACTION_ROUTE`] while their peers wait on [`ROTATION_ROUTE`].
+//! in one value.
 //!
-//! # There is no upstream file
+//! # Provenance
 //!
-//! The reference writes this orchestration only in its own tests. The inception round lives in the
+//! The reference writes this orchestration only in its own tests: the inception round in the
 //! helpers `startMultisigIncept` and `acceptMultisigIncept` in
-//! `test-integration/utils/multisig-utils.ts`; the other two are written inline in the body of
-//! `test-integration/multisig.test.ts` and are not even functions. So there is no exported API to
-//! port and no unit test to reproduce. It is a Rust-only module, and the fixtures run the
-//! reference's own code — the helpers by transpiling that one file in memory, the two later rounds
-//! by driving the same primitives in the same order. See `fixtures/client-multisig-inception/` and
-//! `fixtures/client-multisig-events/`.
+//! `test-integration/utils/multisig-utils.ts`, the others inline in
+//! `test-integration/multisig.test.ts`. The fixtures run that code. See
+//! `fixtures/client-multisig-inception/` and `fixtures/client-multisig-events/`.
 //!
 //! # What this composes
 //!
@@ -126,38 +97,30 @@
 //! identifier endpoint; the proposal is an exchange message signed by the member's keeper, attached
 //! with CESR attachment framing and sent through the exchange submission; the proposal a joining
 //! member reads is the group listing classified by the route table. This module is the order those
-//! go in, and the four places the reference gets that order wrong.
+//! go in.
 //!
 //! # A proposal is addressed to a peer
 //!
-//! `startMultisigIncept` passes its whole participant list as the recipient list, and the local
-//! member is the first of it — so through the exchange submission's delivery loop, the message is
-//! addressed to its own sender and delivered back to itself along with everybody else. The
-//! accepting helper already filters itself out; here both do.
+//! The local member is removed from the delivery list, when proposing and when accepting, so a
+//! proposal is never addressed or delivered to its own sender.
 //!
 //! # A joining member relays what it read
 //!
-//! `acceptMultisigIncept` reads the proposal's rotation members, derives the group's next keys from
-//! them, and then relays `rmids: smids` — the *signing* set — so a third member joining from its
-//! message is told the wrong one. Here the set that was read is the set that is relayed.
+//! The rotation-member set a joining member reads from the proposal is the set it relays.
 //!
 //! # The witness threshold is not re-parsed
 //!
-//! The reference rebuilds the accepted inception with `toad: parseInt(icp.bt)`, and `bt` is written
-//! in hexadecimal. Below ten the two agree. `"a"` parses to `NaN` and throws. `"10"` is sixteen and
-//! parses to **ten**, which throws nothing: the joining member builds a different event, derives a
-//! different group identifier, and the two members wait for each other forever. The fixture records
-//! both, driven. Here the proposal's own decoded event supplies the threshold, so there is no
-//! string to read in the wrong base.
+//! The accepted inception takes its witness threshold from the proposal's own decoded event, so
+//! there is no string to read in the wrong base.
 //!
-//! # One thing this port does that the reference does not
+//! # The member record is read twice
 //!
-//! It reads the member record **twice**: once here to build the group, and once inside
+//! Once here to build the group, and once inside
 //! [`Exchanges::send`](crate::endpoint::exchanges::Exchanges::send), which resolves its own sender
 //! from the alias rather than taking a record the caller is already holding. That is what keeps a
 //! message's `i` field and the key that signed it one identifier, and it is why a proposal makes
-//! six requests here where the reference — passing the hab it already has — makes five. The group's
-//! keys come from the participants' key states either way, so nothing rests on it.
+//! six requests. The group's keys come from the participants' key states either way, so nothing
+//! rests on it.
 
 use keri_acdc::credential::Credential;
 use keri_cesr::sequence::SequenceNumber;
@@ -206,10 +169,6 @@ pub const ROTATION_ROUTE: &str = "/multisig/rot";
 pub const ROTATION_SLOT: &str = "rot";
 
 /// The route a group interaction is proposed on.
-///
-/// **Upstream announces rotations here too.** Only the initiator of a rotation sends
-/// [`ROTATION_ROUTE`]; both joining members send a `rot` embed under this route while their peers
-/// wait on that one. Nothing here does that: the route names the embed.
 pub const INTERACTION_ROUTE: &str = "/multisig/ixn";
 
 /// The embed slot a group interaction proposal carries.
@@ -244,8 +203,8 @@ pub struct GroupInceptionRequest<'a> {
     pub delegator: Option<&'a IdentifierPrefix>,
     /// When the proposal message is stamped.
     ///
-    /// Required, as everywhere in this port: the reference reads the clock, and a message's `dt` is
-    /// inside its SAID and every signature over it.
+    /// Required, as everywhere in this port: a message's `dt` is inside its SAID and every
+    /// signature over it.
     pub timestamp: Timestamp,
 }
 
@@ -262,8 +221,7 @@ pub struct GroupInception {
 impl GroupInception {
     /// Returns the group identifier every member must derive.
     ///
-    /// Two members that disagree about this have not joined the same group — which is exactly what
-    /// the reference's base-ten witness threshold produces.
+    /// Two members that disagree about this have not joined the same group.
     #[must_use]
     pub const fn group(&self) -> &IdentifierPrefix {
         &self.group
@@ -289,8 +247,7 @@ impl GroupInception {
 
     /// Returns the members that will hold rotation authority.
     ///
-    /// For a proposal this is the signing set; for an acceptance it is whatever the proposal said,
-    /// where the reference substitutes the signing set on the way out.
+    /// For a proposal this is the signing set; for an acceptance it is whatever the proposal said.
     #[must_use]
     pub fn rotation_members(&self) -> &[IdentifierPrefix] {
         &self.rotation_members
@@ -312,9 +269,7 @@ pub struct GroupRotationRequest<'a> {
     pub signing_states: &'a [KeyState],
     /// Key states supplying the group's new next digests; the reference's `rstates`.
     ///
-    /// Separate from `signing_states`, and never defaulted to it. The reference's two rotation
-    /// call sites disagree about which one reaches `rmids`, which is the same conflation the
-    /// `client-multisig-inception` fixture recorded in the accepting half of an inception.
+    /// Separate from `signing_states`, and never defaulted to it.
     pub rotation_states: &'a [KeyState],
     /// Signing threshold; the reference's `isith`, defaulting to the state's own next threshold.
     pub signing_threshold: Option<SigningThreshold>,
@@ -368,9 +323,6 @@ pub struct GroupDelegationRequest<'a> {
     /// [`InceptionSeal::to_sad`]: crate::endpoint::delegations::InceptionSeal::to_sad
     ///
     /// More than one is permitted, because the event format permits it and the endpoint accepts it.
-    /// The reference's helper cannot send more than one: its own assertion compares the first seal
-    /// of what it built against the whole anchor it was given, and fails — after the approval has
-    /// been posted.
     pub seals: &'a [Sad],
     /// When the announcement is stamped.
     pub timestamp: Timestamp,
@@ -379,9 +331,7 @@ pub struct GroupDelegationRequest<'a> {
 /// What a group's registry creation commits to.
 ///
 /// The registry identifier is a digest over its inception, and the **nonce** is inside that digest
-/// — so every member must supply the same one or they create different registries. The reference
-/// makes that the caller's problem twice over: its joining half waits for a notification, discards
-/// the SAID, and then creates a registry from its own arguments without ever reading the proposal.
+/// — so every member must supply the same one or they create different registries.
 #[derive(Debug)]
 pub struct GroupRegistryRequest<'a> {
     /// Local alias of the group that will own the registry.
@@ -394,8 +344,7 @@ pub struct GroupRegistryRequest<'a> {
     pub registry: &'a str,
     /// Nonce the registry identifier derives from.
     ///
-    /// Required here, where the reference's endpoint draws one from the operating system when it
-    /// is absent — which for a group means every member deriving a different registry.
+    /// Required: a nonce each member drew for itself would give each a different registry.
     pub nonce: &'a str,
     /// Who witnesses the registry's events.
     pub backing: RegistryBacking,
@@ -495,8 +444,7 @@ impl<'client> Multisig<'client> {
     /// the other members over `/multisig/icp`.
     ///
     /// **The proposal is addressed to a peer and delivered to the peers.** The local member is
-    /// removed from the delivery list, which the reference does when *accepting* and not when
-    /// proposing.
+    /// removed from the delivery list.
     ///
     /// # Errors
     ///
@@ -543,8 +491,7 @@ impl<'client> Multisig<'client> {
     ///
     /// Every field of the event is read from the proposal rather than taken from the caller: the
     /// group identifier is a digest over them, so a member that supplied its own would derive a
-    /// different group. That includes the witness threshold, which the reference re-parses out of
-    /// the event's hexadecimal `bt` with a base-ten `parseInt`.
+    /// different group. That includes the witness threshold.
     ///
     /// # Errors
     ///
@@ -566,8 +513,7 @@ impl<'client> Multisig<'client> {
         let proposed = self.read_proposal(proposal, MultisigRoute::Inception).await?;
 
         let signing = proposed.attributes.signing_members.clone().unwrap_or_default();
-        // The reference's `exn.a.rmids ?? smids`, kept as what it read rather than replaced on the
-        // way out.
+        // The reference's `exn.a.rmids ?? smids`.
         let rotation = proposed
             .attributes
             .rotation_members
@@ -583,7 +529,7 @@ impl<'client> Multisig<'client> {
             signing_threshold: Some(inception.signing_threshold.clone()),
             next_threshold: Some(inception.next_threshold.clone()),
             witnesses: inception.witnesses.clone(),
-            // Read in the base the protocol writes it in, not with a base-ten `parseInt`.
+            // Read in the base the protocol writes it in.
             witness_threshold: inception.witness_threshold,
             delegator: inception.delegator.clone(),
             ..CreateIdentifierRequest::new(CreateAlgorithm::Group {
@@ -613,7 +559,7 @@ impl<'client> Multisig<'client> {
     /// than rebuilding its own.
     ///
     /// The announcement goes out on [`ROTATION_ROUTE`], which is the route the reference's own
-    /// members wait on and the route only its *initiator* sends.
+    /// members wait on.
     ///
     /// # Errors
     ///
@@ -660,18 +606,14 @@ impl<'client> Multisig<'client> {
     ///
     /// This member rebuilds the rotation from the key states it queried — which is what the
     /// reference does — and then **compares what it built with what it was shown**, refusing to
-    /// sign a different event. The reference compares nothing: `multisig.test.ts` has its joining
-    /// members call `rotate` again and sign whatever comes out, so two members whose key states
-    /// differ sign different rotations and the group silently never rotates. The fixture drives
-    /// exactly that, with no error raised on either side.
+    /// sign a different event.
     ///
     /// The check is a digest comparison rather than a byte comparison, and that is not a
     /// weakening: an event's SAID is a digest over the event, so two events with the same SAID are
     /// the same event. It is also the only check available — a decoded record cannot reproduce the
     /// bytes it arrived as.
     ///
-    /// The announcement goes out on [`ROTATION_ROUTE`], where the reference's joining members send
-    /// [`INTERACTION_ROUTE`].
+    /// The announcement goes out on [`ROTATION_ROUTE`].
     ///
     /// # Errors
     ///
@@ -781,10 +723,9 @@ impl<'client> Multisig<'client> {
 
     /// Joins an interaction another member proposed, anchoring the seals it named.
     ///
-    /// The seals are read out of the proposal's embedded event, which is what the reference does
-    /// here and the one half of these two rounds it gets right — anchoring anything else would
-    /// produce a different event. What this adds is the check: the event this member builds is
-    /// compared with the one it was shown, and a disagreement is refused rather than signed.
+    /// The seals are read out of the proposal's embedded event, as the reference does — anchoring
+    /// anything else would produce a different event. The event this member builds is then compared
+    /// with the one it was shown, and a disagreement is refused rather than signed.
     ///
     /// # Errors
     ///
@@ -823,7 +764,7 @@ impl<'client> Multisig<'client> {
         let identifiers = self.client.identifiers();
         let (artifact, body) = identifiers.build_interaction(group_name, anchors).await?;
 
-        // What was built against what was shown. The reference compares nothing anywhere.
+        // What was built against what was shown.
         let proposed_digest = digest_of(&embed.ixn)?;
         let built = artifact.event.said().qb64()?;
         if built != proposed_digest {
@@ -860,10 +801,7 @@ impl<'client> Multisig<'client> {
     /// `events` — which is what tells the agent it completes a pending delegated inception — and
     /// announced on [`INTERACTION_ROUTE`], which is what it embeds.
     ///
-    /// **The seals are checked before anything is written.** The reference's `delegateMultisig`
-    /// posts the approval first and asserts afterwards, comparing `serder.sad.a[0]` against the
-    /// whole anchor it was given — so a two-seal approval is anchored in the delegator's log, then
-    /// fails its own assertion, and the peers are never told.
+    /// **The seals are checked before anything is written.**
     ///
     /// # Errors
     ///
@@ -904,12 +842,6 @@ impl<'client> Multisig<'client> {
     }
 
     /// Joins a delegation approval another member proposed, anchoring **every** seal it named.
-    ///
-    /// The reference reads `ixn.a[0]` — the first seal and no other — where its own plain
-    /// interaction round reads the same field whole. So a delegator group anchoring two delegations
-    /// in one event has the second silently dropped by every member but the initiator, the members
-    /// sign different events, and the group never reaches its threshold. Driven, with no error on
-    /// either side.
     ///
     /// # Errors
     ///
@@ -1035,11 +967,8 @@ impl<'client> Multisig<'client> {
 
     /// Joins a registry creation another member proposed, taking the nonce from the proposal.
     ///
-    /// **The reference does not read the proposal at all.** `createRegistryMultisig` waits for a
-    /// `/multisig/vcp` notification, *discards its SAID*, and then creates a registry from its own
-    /// arguments — so a member handed a different nonce derives a different registry and nothing
-    /// says so. Here the registry inception is read out of the message, its nonce is what this
-    /// member uses, and the registry it derives is compared with the one it was shown.
+    /// The registry inception is read out of the message, its nonce is what this member uses, and
+    /// the registry it derives is compared with the one it was shown.
     ///
     /// # Errors
     ///
@@ -1149,11 +1078,8 @@ impl<'client> Multisig<'client> {
 
     /// Joins an issuance another member proposed, issuing the credential it was shown.
     ///
-    /// **The reference does not read the proposal here either.** `issueCredentialMultisig` waits
-    /// for a `/multisig/iss` notification, discards its SAID, and issues from its own
-    /// `CredentialData` — so two members handed different attributes issue different credentials.
-    /// Here the credential is read out of the message and the SAID this member derives is compared
-    /// with the one it was shown.
+    /// The credential is read out of the message and the SAID this member derives is compared with
+    /// the one it was shown.
     ///
     /// # Errors
     ///
@@ -1220,9 +1146,7 @@ impl<'client> Multisig<'client> {
 
     /// Proposes revoking a credential the group issued.
     ///
-    /// The revocation travels in [`REVOCATION_SLOT`], which is the slot its route names. **The
-    /// reference sends it in `iss` instead** — the issuance slot — so a member narrowing through
-    /// its own `assertMultisigRev` finds no `rev` at all.
+    /// The revocation travels in [`REVOCATION_SLOT`], which is the slot its route names.
     ///
     /// # Errors
     ///
@@ -1320,12 +1244,10 @@ impl<'client> Multisig<'client> {
 
     /// The members a proposal is agreed by.
     ///
-    /// A proposal this port sent names them in `smids`. One the reference sent names only the
-    /// group — it writes `{ gid }` and nothing else on every route but inception, rotation, and
-    /// interaction — so when the message names nobody the members are read from the agent's own
-    /// listing of them, which is also where the reference reads them: `multisigIssue` and
-    /// `multisigRevoke` in `test-integration/multisig.test.ts` call `identifiers().members` and
-    /// take `signing[].aid`.
+    /// A proposal this port sent names them in `smids`. When the message names nobody — a proposal
+    /// carrying `{ gid }` alone — the members are read from the agent's own listing of them, which
+    /// is also where the reference reads them: `multisigIssue` and `multisigRevoke` in
+    /// `test-integration/multisig.test.ts` call `identifiers().members` and take `signing[].aid`.
     ///
     /// The group's *record* is not a source. Its `keys` are the members' current signing keys,
     /// not their identifiers, and reading them as prefixes finds nobody — which is how a joining
@@ -1357,8 +1279,7 @@ impl<'client> Multisig<'client> {
 
     /// Announces an event this member submitted to the peers that must match it.
     ///
-    /// The route and the embed slot arrive together and always agree, which is the whole of what
-    /// this port does differently from the reference's rotation round.
+    /// The route and the embed slot arrive together and always agree.
     async fn announce(
         &self,
         submission: Submission<IdentifierArtifact>,
@@ -1372,7 +1293,7 @@ impl<'client> Multisig<'client> {
     /// Writes the attribute block, addresses the message, and sends it.
     ///
     /// `topic` is a separate argument because a registry proposal is filed under `registry` and
-    /// every other round under the group's own alias — the reference's own inconsistency, kept.
+    /// every other round under the group's own alias, as the reference files them.
     async fn send_announcement(
         &self,
         submission: Submission<IdentifierArtifact>,
@@ -1461,9 +1382,6 @@ impl<'client> Multisig<'client> {
     }
 
     /// Reads one key state per member, in order.
-    ///
-    /// The reference takes `states[0]` without checking there is one; an agent that knows nothing
-    /// about a participant hands it `undefined`, which reaches the group's key list.
     async fn key_states(&self, members: &[IdentifierPrefix]) -> Result<Vec<KeyState>, ClientError> {
         let mut states = Vec::with_capacity(members.len());
         for member in members {
@@ -1581,9 +1499,6 @@ pub const TRANSACTION_SLOT: &str = "iss";
 pub const REVOCATION_ROUTE: &str = "/multisig/rev";
 
 /// The embed slot a group revocation proposal carries the revocation in.
-///
-/// **The reference sends its revocation under [`TRANSACTION_SLOT`] instead**, so its own
-/// `assertMultisigRev` would find no `rev` at all.
 pub const REVOCATION_SLOT: &str = "rev";
 
 /// The embed slot every transaction-event proposal carries its anchoring key event in.
@@ -1627,7 +1542,7 @@ fn revocation_announcement(
     let response = revoked.response_body().to_vec();
     let artifacts = revoked.artifacts;
     let embeds = vec![
-        // The slot the route names. The reference sends this under `iss`.
+        // The slot the route names.
         ExchangeEmbed::new(REVOCATION_SLOT, artifacts.revocation.serialized())?,
         signed_embed(ANCHOR_SLOT, &artifacts.anchor)?,
     ];
@@ -1661,10 +1576,9 @@ fn signing_prefixes(group_name: &str, listing: &GroupMember) -> Result<Vec<Ident
 /// The attribute block every announcement here carries: the group, then who signs, then who may
 /// rotate — `gid`, `smids`, `rmids`, in the reference's own order.
 ///
-/// The reference writes the two member lists on inception, rotation, and interaction and the
-/// group alone everywhere else. Here every round writes all three, so a joining member reads its
-/// peers from the message it was shown rather than looking them up; a message that names nobody
-/// is still read, see [`Multisig::members_of`].
+/// Every round writes all three, so a joining member reads its peers from the message it was shown
+/// rather than looking them up; a message that names nobody is still read, see
+/// [`Multisig::members_of`].
 fn group_payload(group: &str, signing: &[IdentifierPrefix], rotation: &[IdentifierPrefix]) -> Result<Sad, ClientError> {
     let mut payload = Sad::new();
     payload.insert(GROUP_LABEL, group.to_owned()).map_err(sad_error)?;
@@ -1683,8 +1597,7 @@ fn backing_of(inception: &RegistryInceptionRecord) -> RegistryBacking {
         RegistryBacking::None
     } else {
         RegistryBacking::Backers {
-            // Carried as text, because the reference validates none of them: its own vector commits
-            // the string `'a backer'`.
+            // Carried as text: the registry builder's own vector commits the string `'a backer'`.
             backers: inception.backers.clone(),
             // Written in hexadecimal, as every threshold on the wire is.
             threshold: u32::from_str_radix(&inception.backer_threshold, 16).unwrap_or(0),
@@ -1713,8 +1626,7 @@ fn signed_embed(slot: &str, artifact: &IdentifierArtifact) -> Result<ExchangeEmb
 /// What [`Multisig::announce`] needs beyond the submission itself.
 ///
 /// The route and the embed slot travel together here, so a message announcing a rotation on the
-/// interaction route — which is what both of the reference's joining members send — cannot be
-/// built by mistake.
+/// interaction route cannot be built by mistake.
 struct Announcement<'a> {
     group_name: &'a str,
     local_member: &'a str,
@@ -1785,12 +1697,10 @@ fn digest_of(event: &KeyEvent) -> Result<String, ClientError> {
 /// The delivery list for a proposal: every participant but this member, in the order given.
 ///
 /// The first of them is the addressee, so this decides both who the message names and who it
-/// reaches. The reference filters the local member when *accepting* and not when proposing, so an
-/// initiator there delivers its own proposal back to itself and — through the exchange submission's
-/// delivery loop — addresses it to itself as well.
+/// reaches.
 ///
 /// Public because a caller may reasonably want to know who a proposal will reach before sending
-/// one, and because it is the whole of the difference described above.
+/// one.
 ///
 /// ```
 /// use signify_client::multisig::delivery_list;
@@ -1808,7 +1718,7 @@ fn digest_of(event: &KeyEvent) -> Result<String, ClientError> {
 /// assert_eq!(peers, [peer.clone()]);
 /// assert_eq!(peers.first(), Some(peer));
 ///
-/// // A group of one has nobody to tell, where the reference sends to itself.
+/// // A group of one has nobody to tell.
 /// assert!(delivery_list(local, &[local.clone()]).is_err());
 /// # Ok(())
 /// # }
@@ -1926,12 +1836,6 @@ impl ProposedInception {
 }
 
 /// Reads a witness threshold in the base the protocol writes it in.
-///
-/// **This is the divergence with the most consequence in this item.** The reference rebuilds the
-/// accepted inception with `toad: parseInt(icp.bt)`, which is base ten. Below ten the two agree.
-/// `"a"` parses to `NaN` and throws — loudly, at least. `"10"` is sixteen and parses to **ten**,
-/// which throws nothing: the joining member builds a different event, derives a different group
-/// identifier, and the two members wait for each other forever. The fixture records both, driven.
 fn witness_threshold(text: &str) -> Result<u32, ClientError> {
     u32::from_str_radix(text, 16).map_err(|_| ClientError::UnrepresentableNumber)
 }
@@ -1965,16 +1869,13 @@ pub struct MemberAgent {
 
 /// Reads each signing member's agent out of a group's members listing, in the listing's order.
 ///
-/// The reference takes `Object.keys(signing.ends.agent)[0]` — the first agent a member authorizes,
-/// in the order the agent wrote them. Here the listing is decoded into an ordered map, so a member
-/// authorizing several agents yields the lowest prefix. The two agree: the agent builds the listing
-/// from a database cursor that walks agents in byte order, so the first written is the lowest. A
-/// member has one agent in every deployment observed.
+/// The listing is decoded into an ordered map, so a member authorizing several agents yields the
+/// lowest prefix — which is the first the agent wrote, and so the one the reference's
+/// `Object.keys(signing.ends.agent)[0]` takes. A member has one agent in every deployment observed.
 ///
 /// # Errors
 ///
-/// Returns [`ClientError::MemberHasNoAgent`] when a signing member authorizes no agent — where the
-/// reference throws part way through its loop, after authorizing the members before it — and
+/// Returns [`ClientError::MemberHasNoAgent`] when a signing member authorizes no agent, and
 /// [`ClientError::Identifier`] when a member or an agent is not a qualified prefix.
 pub fn member_agents(listing: &GroupMember) -> Result<Vec<MemberAgent>, ClientError> {
     listing
@@ -2194,12 +2095,6 @@ impl Multisig<'_> {
     /// The announcement is stamped with the reply's stamp rather than the clock, so accepting the
     /// same proposal twice sends the same announcement twice, which the agent records once.
     ///
-    /// **Upstream the reference's helper reads nothing.** `addEndRoleMultisig` waits for as many
-    /// `/multisig/rpy` notifications as there are signing members, discards them, and builds from
-    /// its own `timestamp` argument; two members stamping differently sign different replies and
-    /// nothing says so. A wallet built on the reference does read the stamp, the role, and the
-    /// endpoint out of the proposal, as this does, without comparing what it rebuilds.
-    ///
     /// # Errors
     ///
     /// Returns [`ClientError::NotAnEndRoleProposal`] when the message under `proposal` is not a
@@ -2260,8 +2155,7 @@ impl Multisig<'_> {
 
     /// Announces one signed end-role reply to the group's other members.
     ///
-    /// The reply is sealed to the group's latest establishment event as the agent reports it now,
-    /// where the reference seals to the state its caller passed in — stale once the group rotates.
+    /// The reply is sealed to the group's latest establishment event as the agent reports it now.
     /// The seal has to match: a receiving agent merges signatures only under one seal, its own
     /// latest establishment event, and drops a reply sealed to an older one.
     async fn announce_reply(
@@ -2343,9 +2237,7 @@ mod tests {
         let proposed = embedded_step(IpexRoute::Admit.as_str(), GRANT, stamp)?;
         let step = proposed_step(&proposed, IpexRoute::Admit)?;
 
-        // Everything that decides the message's SAID comes from the proposal, not from an
-        // argument — which is the whole of what the reference's shared `timestamp` parameter
-        // leaves to its caller.
+        // Everything that decides the message's SAID comes from the proposal, not from an argument.
         assert_eq!(step.timestamp.to_string(), stamp);
         assert_eq!(step.recipient.qb64()?, PEER);
         assert_eq!(step.message, "a note");
@@ -2454,8 +2346,7 @@ mod tests {
 
     /// Every route this module announces on names the slot it embeds.
     ///
-    /// The reference's two joining members send a `rot` embed under `/multisig/ixn`; here the two
-    /// arrive together in one value, so the pair cannot come apart.
+    /// The two arrive together in one value, so the pair cannot come apart.
     #[test]
     fn each_route_this_module_sends_names_its_own_embed() {
         for (route, slot) in [
@@ -2562,13 +2453,11 @@ mod tests {
         assert_eq!(REVOCATION_ROUTE.rsplit('/').next(), Some(REVOCATION_SLOT));
     }
 
-    /// The reference sends a revocation under the issuance slot; this port does not.
+    /// A revocation travels under its own slot, not the issuance slot.
     #[test]
     fn a_revocation_travels_in_the_slot_its_route_names() {
         assert_eq!(REVOCATION_SLOT, "rev");
         assert_ne!(REVOCATION_SLOT, TRANSACTION_SLOT);
-        // `multisigRevoke` builds `{ iss: [rev, ''], anc: [...] }`, so a reader narrowing through
-        // the reference's own `assertMultisigRev` finds no `rev` at all.
         assert_eq!(TRANSACTION_SLOT, "iss");
     }
 
@@ -2653,8 +2542,7 @@ mod tests {
 
     #[test]
     fn an_announcement_names_the_group_and_both_member_lists() -> Result<(), Box<dyn Error>> {
-        // Every round's block, the IPEX rounds included — where the reference's grant and admit
-        // helpers write `{ gid }` alone.
+        // Every round's block, the IPEX rounds included.
         let members = [prefix(LOCAL)?, prefix(PEER)?];
         let rendered = String::from_utf8(group_payload("EGRP", &members, &members)?.to_json_bytes()?)?;
         assert_eq!(
@@ -2666,7 +2554,7 @@ mod tests {
 
     #[test]
     fn a_delegation_approval_anchors_every_seal_it_was_shown() -> Result<(), Box<dyn Error>> {
-        // The reference reads `ixn.a[0]`; this reads the list. Two seals in, two seals out.
+        // Two seals in, two seals out.
         let two =
             interaction_embeds(r#"[{"i":"EBgew7O4","s":"0","d":"EBgew7O4"},{"i":"EMQQpnSk","s":"0","d":"EMQQpnSk"}]"#)?;
         let seals = anchors_of(&two)?;
@@ -2674,7 +2562,7 @@ mod tests {
         assert_eq!(seals.first().and_then(|seal| seal.get_text("i")), Some("EBgew7O4"));
         assert_eq!(seals.get(1).and_then(|seal| seal.get_text("i")), Some("EMQQpnSk"));
         // Which is what makes the two members' events the same one: taking only the first would
-        // change the digest, and nothing upstream compares them.
+        // change the digest.
         assert_ne!(seals.len(), 1, "the second delegation was dropped");
         Ok(())
     }
@@ -2696,8 +2584,6 @@ mod tests {
 
     #[test]
     fn a_proposal_is_delivered_to_the_peers_and_not_to_the_sender() -> Result<(), Box<dyn Error>> {
-        // The reference delivers the initiator's proposal back to the initiator, and — through
-        // the exchange submission's delivery loop — addresses it to itself as well.
         let member = record(LOCAL)?;
         let participants = [prefix(LOCAL)?, prefix(PEER)?, prefix(THIRD)?];
         let peers = peers(&member, &participants)?;
@@ -2729,7 +2615,7 @@ mod tests {
     #[test]
     fn a_group_of_one_is_refused() -> Result<(), Box<dyn Error>> {
         // Nobody to propose to, and no signature but this member's — which is an identifier, not a
-        // group. The reference sends a proposal addressed to and delivered to itself alone.
+        // group.
         let member = record(LOCAL)?;
         assert!(matches!(
             peers(&member, &[prefix(LOCAL)?]),
@@ -2751,8 +2637,7 @@ mod tests {
 
     #[test]
     fn a_witness_threshold_is_read_in_hexadecimal() -> Result<(), Box<dyn Error>> {
-        // The whole of the reference's silent divergence, in one table. Below ten the two bases
-        // agree; from ten they do not, and `parseInt` reports no error for the two-digit case.
+        // Below ten the two bases agree; from ten they do not.
         for (written, means) in [
             ("0", 0_u32),
             ("2", 2),
@@ -2764,7 +2649,7 @@ mod tests {
         ] {
             assert_eq!(witness_threshold(written)?, means, "{written}");
         }
-        // `parseInt` agrees only below ten.
+        // Base ten agrees only below ten.
         assert_eq!(witness_threshold("9")?, "9".parse::<u32>()?);
         assert_ne!(witness_threshold("10")?, 10);
         assert_eq!(witness_threshold("10")?, 16);
@@ -2888,8 +2773,7 @@ impl GroupDisclosure {
     /// Returns the SAID of the message this member built.
     ///
     /// Every member's is the same, which is the whole point of the round: the agent collects
-    /// signatures on one message. The reference's own holder test asserts exactly this equality —
-    /// and it holds there only because both members read one module-level `TIME` constant.
+    /// signatures on one message.
     #[must_use]
     pub const fn said(&self) -> Said {
         self.said
@@ -2943,11 +2827,6 @@ impl Multisig<'_> {
     /// text, and **the timestamp** — and the grant this member builds is compared with the one it
     /// was shown. The credential itself is the caller's, because a grant embeds it rather than
     /// naming it, and this member must hold it to disclose it.
-    ///
-    /// **Upstream nothing is read.** `grantMultisig` waits for a `/multisig/exn` notification,
-    /// discards its SAID, and builds from its own arguments; the two members agree only because the
-    /// test process hands both the same `timestamp`. Two members stamping their own clocks build
-    /// two different grants, the group never reaches its threshold, and nothing says so.
     ///
     /// # Errors
     ///
@@ -3096,10 +2975,8 @@ impl Multisig<'_> {
     /// Submits the message to its recipient, then announces it to the group's other members.
     ///
     /// `members` is the whole group, this member included; `recipients` are its peers. The
-    /// announcement names the members in `smids` and `rmids` as every event round's does, where the
-    /// reference's `grantMultisig` and `admitMultisig` write `{ gid }` alone — a deliberate
-    /// divergence, so that a joining member reads its peers from the proposal rather than from a
-    /// lookup.
+    /// announcement names the members in `smids` and `rmids` as every event round's does, so that a
+    /// joining member reads its peers from the proposal rather than from a lookup.
     async fn run_ipex_round(
         &self,
         group_name: &str,

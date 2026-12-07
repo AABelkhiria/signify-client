@@ -5,25 +5,15 @@
 //! long-running operation rather than a state. This ports `KeyStates` from the pinned
 //! `src/keri/app/coring.ts`.
 //!
-//! # The query's two ambiguous arguments
+//! # The query's two optional arguments
 //!
-//! `query(pre, sn?, anchor?)` upstream takes `sn?: string` and `anchor?: any`, and the pinned tree
-//! disagrees with itself about both. Neither is guessed at here:
-//!
-//! - **The sequence number has no settled base.** The parameter is declared `string`, its own
-//!   `JSDoc` says `number`, and the schema's `QueryMetadata.sn` is a `number`; every literal the
-//!   reference passes is a single digit, where decimal and hexadecimal agree, and the one caller
-//!   that passes a computed value hands over a key state's `s` — a field the protocol writes in
-//!   *hexadecimal* — while the same file reads it back with a base-ten `parseInt`. So
-//!   [`QuerySequence`] makes the caller choose, and the choice is visible at the call site.
+//! - **The sequence number has no default base.** [`QuerySequence`] makes the caller choose, and
+//!   the choice is visible at the call site.
 //!
 //!   A live KERIA, asked about event ten of an eleven-event log, resolved `a` and never resolved
 //!   `10` or `16`, so it reads the sequence number in base sixteen. That is one deployment, so
 //!   there is no default. See `fixtures/keria-integration/observations/sequence_base.json`.
-//! - **The anchor has three shapes.** The pinned unit test passes a bare SAID string, every
-//!   integration caller passes a [`Seal`], and the schema types the *response* metadata's anchor as
-//!   an `Anchor`. Only the integration shape has ever reached a live KERIA, so that is the one this
-//!   port sends.
+//! - **The anchor is a [`Seal`]**, which is what every integration caller of the reference passes.
 //!
 //! See `fixtures/client-key-state/`.
 
@@ -48,15 +38,11 @@ pub const PREFIX_PARAMETER: &str = "pre";
 
 /// How a sequence number is rendered into a query's body.
 ///
-/// The reference takes it as an already-rendered string and passes it through untouched, and the
-/// pinned tree does not settle which base a KERIA agent reads: every literal it sends is a single
-/// digit. This enum therefore refuses to pick one on the caller's behalf — the rendering is part
-/// of the request, so it is part of the call.
+/// The rendering is part of the request, so it is part of the call: this enum does not pick a base
+/// on the caller's behalf.
 ///
-/// [`Self::Decimal`] is what every recorded caller sends and what keripy's own HTTP surface reads
-/// with falcon's base-ten `get_param_as_int`. [`Self::Hexadecimal`] is how a key state's own `s`
-/// field is written, which is the value the reference's `singlesig-ixn` integration test forwards
-/// here verbatim.
+/// [`Self::Decimal`] is what every recorded caller sends. [`Self::Hexadecimal`] is how a key
+/// state's own `s` field is written.
 ///
 /// # What a deployment answered
 ///
@@ -197,9 +183,9 @@ impl<'client> KeyStates<'client> {
     ///
     /// # Errors
     ///
-    /// Returns [`ClientError::EmptyKeyStateListing`] when no prefix is given — where the reference
-    /// sends a bare `/states?` and asks for nothing — [`ClientError::Request`] when the query
-    /// exceeds the request builder's bounds, and whatever [`Self::get`] returns.
+    /// Returns [`ClientError::EmptyKeyStateListing`] when no prefix is given,
+    /// [`ClientError::Request`] when the query exceeds the request builder's bounds, and whatever
+    /// [`Self::get`] returns.
     pub async fn list(&self, prefixes: &[IdentifierPrefix]) -> Result<Vec<KeyState>, ClientError> {
         if prefixes.is_empty() {
             return Err(ClientError::EmptyKeyStateListing);
@@ -336,15 +322,14 @@ mod tests {
 
     #[test]
     fn a_sequence_number_renders_in_the_base_its_caller_chose() {
-        // Below ten the two agree, which is exactly why the reference's own evidence cannot
-        // distinguish them: every literal it sends is a single digit.
+        // Below ten the two agree.
         for value in 0..10 {
             assert_eq!(
                 QuerySequence::Decimal(value).to_text(),
                 QuerySequence::Hexadecimal(value).to_text()
             );
         }
-        // At ten they part company, and nothing upstream has ever exercised it.
+        // At ten they part company.
         assert_eq!(QuerySequence::Decimal(10).to_text(), "10");
         assert_eq!(QuerySequence::Hexadecimal(10).to_text(), "a");
         assert_eq!(QuerySequence::Hexadecimal(255).to_text(), "ff");

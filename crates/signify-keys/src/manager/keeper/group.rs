@@ -56,9 +56,9 @@ impl GroupKeeper {
     /// the proposed list while leaving the prior list where it is, because that list is what the
     /// prior index points into.
     ///
-    /// The member's keeper is resolved once here rather than at every signature, as the reference
-    /// does. The member habitat cannot change over this keeper's life, so the two are equivalent
-    /// and this one does not have to hold the factory.
+    /// The member's keeper is resolved once here rather than at every signature. The member
+    /// habitat cannot change over this keeper's life, and this way the keeper does not have to
+    /// hold the factory.
     #[must_use]
     pub fn new(
         member: Box<dyn IdentifierKeeper>,

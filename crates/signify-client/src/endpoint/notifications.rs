@@ -9,23 +9,15 @@
 //!
 //! # A notification's identifier is not a SAID
 //!
-//! Both single-notification methods name their parameter `said` and document it as "SAID of the
-//! notification". It is not one. A notice is built with an empty `i` and filled with a random
-//! nonce, and the two references do not even agree which code that nonce carries: signify-ts's own
-//! `randomNonce` uses the Ed25519 **seed** code `A`, keripy's the 128-bit **salt** code `0A`.
-//! Neither is a digest code, so reading the field as a [`Said`](keri_protocol::said::Said) would
-//! refuse every identifier a real agent produces. The argument is therefore borrowed text, encoded
-//! exactly once — the shape the operations family gives an operation name, and enough to close the
-//! path injection the `http-request-response` fixture already recorded here. See
-//! `fixtures/client-notifications/`.
+//! A notification is named by a random nonce, not a digest, so reading it as a
+//! [`Said`](keri_protocol::said::Said) would refuse every identifier a real agent produces. The
+//! argument is therefore borrowed text, encoded exactly once — the shape the operations family
+//! gives an operation name. See `fixtures/client-notifications/`.
 //!
 //! # The window is separate from the page
 //!
-//! `list` spreads the `Content-Range` numbers into the object it returns beside the notifications,
-//! so a caller cannot tell the window apart from the page — and an *absent* header becomes three
-//! zeroes, which reports a page of real notifications as an empty window. [`NotificationListing`]
-//! keeps the two apart and makes an unreported window [`None`], which is what the response decoder
-//! decided and the identifier listing already applies.
+//! [`NotificationListing`] keeps the window apart from the page and makes an unreported window
+//! [`None`], as the identifier listing does.
 
 use keria_types::api::Notification;
 use signify_http::request::{ItemRange, RangeUnit, ResourcePath};
@@ -44,9 +36,8 @@ pub const NOTIFICATION_RANGE_UNIT: &str = "notes";
 
 /// One page of the agent's notifications, with the window it came from.
 ///
-/// The reference returns `{start, end, total, notes}` — the three window numbers spread beside the
-/// page — and fills them with zeroes when the answer carried no `Content-Range` at all. Here the
-/// window is an [`Option`], so an unreported one stays distinguishable from a genuinely empty page.
+/// The window is an [`Option`], so an unreported one stays distinguishable from a genuinely empty
+/// page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NotificationListing {
     /// The window the agent reported, when it reported one.
@@ -83,8 +74,7 @@ impl<'client> Notifications<'client> {
 
     /// Reads one page of notifications.
     ///
-    /// The window is a required argument, where the reference defaults it to `0-24` and writes that
-    /// default into the `Range` header — so what is asked for is visible at the call site.
+    /// The window is a required argument, so what is asked for is visible at the call site.
     /// [`ItemRange::DEFAULT`] is the reference's own page.
     ///
     /// # Errors
@@ -110,10 +100,9 @@ impl<'client> Notifications<'client> {
 
     /// Marks one notification as read.
     ///
-    /// The agent's answer is returned as text, which is what the reference offers — but decoded
-    /// **strictly**: a body that is not valid UTF-8 is a typed failure here, where `res.text()`
-    /// substitutes U+FFFD and hands the caller something that reads as a message. That is the
-    /// decision the credentials family made for a CESR answer read the same way.
+    /// The agent's answer is returned as text, decoded **strictly**: a body that is not valid UTF-8
+    /// is a typed failure. That is the decision the credentials family made for a CESR answer read
+    /// the same way.
     ///
     /// # Errors
     ///
@@ -203,7 +192,6 @@ mod tests {
 
     #[test]
     fn a_reversed_window_is_unrepresentable() {
-        // The reference sends `notes=40-20`, asking for a page that cannot exist.
         assert!(ItemRange::new(40, 20).is_err());
         assert!(ItemRange::new(1, 0).is_err());
         // A single-item window is fine, because the end is inclusive.
@@ -227,7 +215,7 @@ mod tests {
             Notifications::record_path(NONCE)?.as_str(),
             format!("/notifications/{NONCE}")
         );
-        // Both spellings the two references produce, neither of them a digest code.
+        // Both spellings an agent may produce, neither of them a digest code.
         for nonce in [NONCE, "AAMKERgfJi00O0JJUFdeZWxzeoGIj5adpKuyucDHztXc"] {
             let path = Notifications::record_path(nonce)?;
             assert_eq!(path.as_str(), format!("/notifications/{nonce}"));
@@ -237,8 +225,6 @@ mod tests {
 
     #[test]
     fn an_identifier_can_never_leave_its_own_path_segment() -> Result<(), Box<dyn Error>> {
-        // Upstream `mark("a?b=c")` turns the path into a query — the case the
-        // `http-request-response` fixture recorded.
         let path = Notifications::record_path("a?b=c")?;
         assert_eq!(path.as_str(), "/notifications/a%3Fb%3Dc");
         assert_eq!(path.query(), None);
@@ -254,8 +240,8 @@ mod tests {
 
     #[test]
     fn the_pinned_literal_is_not_an_identifier_but_is_still_sent() -> Result<(), Box<dyn Error>> {
-        // The unit test's own argument is neither a SAID nor a nonce — which is exactly why this
-        // port does not type the argument. It reaches the path unchanged, as upstream sends it.
+        // The argument is not typed, so the literal reaches the path unchanged, as upstream sends
+        // it.
         assert_eq!(
             Notifications::record_path(PINNED_LITERAL)?.as_str(),
             format!("/notifications/{PINNED_LITERAL}")
@@ -274,7 +260,6 @@ mod tests {
             notifications: Vec::new(),
         };
         assert_ne!(empty.window, unreported.window);
-        // Upstream both are `{start: 0, end: 0, total: 0}`.
         assert_eq!(empty.window.map(ContentRange::total), Some(0));
         assert_eq!(unreported.window, None);
         Ok(())
@@ -301,7 +286,6 @@ mod tests {
 
     #[test]
     fn an_answer_of_the_wrong_shape_is_refused() {
-        // `list` upstream is `Promise<any>` and its page is `res.json()` with no cast at all.
         for wrong in [
             r#"[{"i":"0AAD"}]"#,
             r#"[{"dt":"2023-01-01","r":false,"a":{}}]"#,

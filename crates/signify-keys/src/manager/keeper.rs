@@ -20,13 +20,12 @@
 //! of which the caller writes, so a trait is what the design actually needs rather than an
 //! abstraction ahead of its second user.
 //!
-//! # Synchronous, unlike upstream
+//! # Synchronous
 //!
-//! Every method on the reference's `IdentifierManager` is `async`, but nothing in the three
-//! implementations awaits anything: no key operation here performs I/O. `signify-keys` may not
-//! acquire an async runtime, so the trait is synchronous. An external module backed by a network
-//! HSM has to bridge that itself; an asynchronous external contract, if one is ever needed, belongs
-//! in `signify-client`, which owns transport.
+//! No key operation here performs I/O, and `signify-keys` may not acquire an async runtime, so
+//! the trait is synchronous. An external module backed by a network HSM has to bridge that
+//! itself; an asynchronous external contract, if one is ever needed, belongs in `signify-client`,
+//! which owns transport.
 //!
 //! # Derivation differs from the key manager's
 //!
@@ -55,8 +54,7 @@ pub use salty::{SaltyKeeper, SaltySource};
 
 /// The keys one inception or rotation established.
 ///
-/// This is the reference's `IdentifierManagerResult`, a bare `[string[], string[]]` whose two
-/// halves are easy to transpose.
+/// This is the reference's `IdentifierManagerResult`.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct KeyMaterial {
     /// Qualified public keys that now sign, in signing order.
@@ -67,7 +65,7 @@ pub struct KeyMaterial {
 
 /// What a signature is being produced for.
 ///
-/// This replaces the reference's `rotated` boolean. It matters only to [`GroupKeeper`]: a rotation
+/// This is the reference's `rotated` boolean. It matters only to [`GroupKeeper`]: a rotation
 /// signature must also prove that the key signing it was precommitted, which means exposing the
 /// position of that commitment. Every other keeper ignores it, exactly as the reference's
 /// `_rotated` parameter does.
@@ -122,8 +120,7 @@ pub trait IdentifierKeeper: Send + Sync {
 
     /// Returns the state a KERIA identifier record stores for this keeper.
     ///
-    /// This is the reference's `params()`, typed as the record it is serialized into rather than as
-    /// an open bag of unknown values.
+    /// This is the reference's `params()`, typed as the record it is serialized into.
     ///
     /// # Errors
     ///
@@ -183,8 +180,7 @@ pub(crate) fn public_keys(signers: &[Signer]) -> Result<Vec<String>, ManagerErro
 /// Reads the group's key material out of a set of key states, taking the first key of each.
 ///
 /// The reference does exactly this — `states.map(state => state['k'][0])` — so a member with more
-/// than one key contributes only its first. Reproduced, and the empty case is a typed error rather
-/// than an `undefined` that surfaces much later.
+/// than one key contributes only its first. Reproduced, and the empty case is a typed error.
 pub(crate) fn first_keys(states: &[KeyState]) -> Result<Vec<String>, ManagerError> {
     states
         .iter()
@@ -266,10 +262,9 @@ pub(crate) fn sign_with(
 
 /// How much a keeper's key derivation should cost.
 ///
-/// The reference offers no choice: it hardcodes the production profile everywhere. This exists
-/// because a property test or a throwaway identifier cannot afford sixty-four mebibytes per key,
-/// and it is a two-value enum rather than a profile so a keeper can never be built under a tier
-/// that disagrees with the one its record would store.
+/// A property test or a throwaway identifier cannot afford sixty-four mebibytes per key. This is
+/// a two-value enum rather than a profile so a keeper can never be built under a tier that
+/// disagrees with the one its record would store.
 ///
 /// A keeper built as [`DerivationCost::Ephemeral`] is exactly that: an identifier record stores a
 /// tier and not a cost, so such a keeper could not be reloaded to the same keys, and asking it for

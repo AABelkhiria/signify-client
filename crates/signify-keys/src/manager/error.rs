@@ -61,16 +61,14 @@ pub enum ManagerError {
     /// A passcode holds a character outside the Base64 URL-safe alphabet.
     ///
     /// The passcode is prefixed with a salt code and parsed as qualified Base64, so a character
-    /// outside the alphabet cannot produce a salt at all. The reference discovers this several
-    /// calls later, as a parse failure with no mention of the passcode.
+    /// outside the alphabet cannot produce a salt at all.
     InvalidPasscode {
         /// Offset of the first offending character.
         offset: usize,
     },
     /// An inception named no current keys.
     ///
-    /// An identifier's prefix is derived from its first current key, so there has to be one. The
-    /// reference reads position zero of an empty list and fails with a `TypeError`.
+    /// An identifier's prefix is derived from its first current key, so there has to be one.
     NoCurrentKeys,
     /// A salty operation has no salt to derive from.
     MissingSalt,

@@ -2,10 +2,8 @@
 //!
 //! # Encryption is all or nothing
 //!
-//! The reference holds an encryption identifier, an encrypter, a decrypter, and a seed as four
-//! independent fields, and then guards against the combinations that cannot work — "Unauthorized
-//! decryption attempt. Aeid but no decrypter." appears twice. Here one optional value holds all of
-//! them, derived from the seed signer the caller supplies, so a manager either can seal and open
+//! One optional value holds the encryption identifier, the encrypter, the decrypter, and the
+//! seed, derived from the seed signer the caller supplies, so a manager either can seal and open
 //! private keys or does not claim to. The identifier *is* the seed's public key, so only
 //! [`KeyManager::restore`] has anything to check: it compares the seed with the saved identifier.
 //!
@@ -619,8 +617,7 @@ impl KeyManager {
             None => KeyCreator::Randy(RandyKeyCreator::new()),
         };
 
-        // The reference reads `ps.nxt` here, which by now aliases `ps.new`; both spellings give
-        // the current set, so the key index advances past the keys that just became current.
+        // The key index advances past the keys that just became current.
         let rotation_index = situation
             .current
             .rotation_index
@@ -677,10 +674,6 @@ impl KeyManager {
     }
 
     /// Signs one serialization with the named managed keys.
-    ///
-    /// The reference offers this twice, once taking qualified public keys and once taking
-    /// verification keys; both resolve to the same private keys and produce the same signatures,
-    /// which its own unit test asserts, so there is one method here.
     ///
     /// # Errors
     ///
@@ -856,10 +849,7 @@ impl KeyManager {
             let retained = match (&self.encryption, path) {
                 (Some(encryption), _) => RetainedKey::Sealed(encryption.encrypter.encrypt_signer(&signer)?.qb64()?),
                 (None, Some(path)) => {
-                    // The reference forgets the derivation code when a *rotation* stores a path,
-                    // which leaves the rotated key unusable for signing; there is no separate code
-                    // here to forget, and the profile is the one the key was actually derived
-                    // under. See the `keri-manager` fixture.
+                    // The profile is the one the key was actually derived under.
                     RetainedKey::Derivable(StoredPath { path, profile })
                 }
                 (None, None) => return Err(ManagerError::RandomKeysNeedEncryption),
@@ -899,10 +889,8 @@ impl KeyManager {
 
 /// Turns the first [`PASSCODE_LENGTH`] characters of a passcode into a qualified salt.
 ///
-/// The reference builds this as the salt code, one padding character, and the passcode prefix, and
-/// does it in three places. A character outside the Base64 URL-safe alphabet cannot produce a salt
-/// at all, so it is refused here rather than surfacing several calls later as a parse failure that
-/// does not mention the passcode.
+/// The salt is the salt code, one padding character, and the passcode prefix. A character outside
+/// the Base64 URL-safe alphabet cannot produce a salt at all, so it is refused here.
 ///
 /// # Errors
 ///

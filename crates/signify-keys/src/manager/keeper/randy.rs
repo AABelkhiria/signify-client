@@ -142,9 +142,9 @@ impl IdentifierKeeper for RandyKeeper {
     }
 
     fn parameters(&self) -> Result<KeyManagerState, ManagerError> {
-        // The reference's `params()` also returns `transferable`, which the KERIA schema's randy
-        // record has no field for and therefore drops. Transferability is recovered from the
-        // identifier's own prefix code instead, which is what the reference's loader does.
+        // The KERIA schema's randy record has no `transferable` field. Transferability is
+        // recovered from the identifier's own prefix code, which is what the reference's loader
+        // does.
         Ok(KeyManagerState::Randy(RandyState {
             encrypted_signing_keys: self.sealed_signing_keys.clone(),
             encrypted_next_keys: self.sealed_next_keys.clone(),

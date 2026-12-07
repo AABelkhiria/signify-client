@@ -11,11 +11,9 @@
 //!
 //! # The union is already a type
 //!
-//! `get` upstream returns a fourteen-way union that a caller narrows by inspecting `metadata` at
-//! run time — the reference's own `hasDepends` is a `'depends' in op.metadata`. `keria-types`
-//! replaced that with [`Operation<M, R>`] and an [`UntypedOperation`], so [`Operations::get`]
-//! returns the untyped form and [`Operations::get_typed`] narrows it by decoding. A narrowing that
-//! does not fit is a decode failure rather than a silently wrong branch.
+//! `keria-types` models an operation as [`Operation<M, R>`] and an [`UntypedOperation`], so
+//! [`Operations::get`] returns the untyped form and [`Operations::get_typed`] narrows it by
+//! decoding. A narrowing that does not fit is a decode failure rather than a silently wrong branch.
 
 use keria_types::api::{Operation, OperationOutcome, UntypedOperation};
 use serde::de::DeserializeOwned;
@@ -34,8 +32,7 @@ pub const TYPE_PARAMETER: &str = "type";
 
 /// Largest failure message this port keeps from an agent, in bytes.
 ///
-/// The message is remote text that a caller may log or display, so it is bounded. The reference
-/// interpolates it whole.
+/// The message is remote text that a caller may log or display, so it is bounded.
 pub const MAX_FAILURE_MESSAGE_BYTES: usize = 512;
 
 /// The operations endpoint family.
@@ -128,9 +125,8 @@ impl<'client> Operations<'client> {
 
 /// Returns a completed operation's response, or the failure it carries.
 ///
-/// This is the reference's `throwIfFailed`, with the two states it does not distinguish told
-/// apart: an operation that has not finished is [`ClientError::OperationPending`] rather than
-/// returned as though it had.
+/// The counterpart of the reference's `throwIfFailed`. An operation that has not finished is
+/// [`ClientError::OperationPending`].
 ///
 /// The rendered detail block's keys are sorted rather than in the order the agent sent them,
 /// because the map they decode into is ordered. Nothing depends on that — it is an error message,
@@ -193,8 +189,6 @@ mod tests {
             outcome,
             Err(ClientError::OperationPending { ref name }) if name == "witness.EABC.0"
         ));
-        // The reference has no such state: its `throwIfFailed` returns a pending operation
-        // unchanged, and only `wait` notices.
         assert!(
             outcome
                 .err()
@@ -222,8 +216,7 @@ mod tests {
         assert_eq!(message, "Timed out waiting for witness receipts");
         // The detail block's keys are sorted rather than kept in the order the agent sent them:
         // `serde_json::Map` is a `BTreeMap` here, so the order is already gone at decode time.
-        // Nothing depends on it — this is an error message, not wire bytes — and the port already
-        // declined to reproduce JavaScript's insertion order where bytes *did* depend on it.
+        // Nothing depends on it — this is an error message, not wire bytes.
         assert_eq!(details.as_deref(), Some(r#"{"expected":3,"received":2}"#));
         Ok(())
     }

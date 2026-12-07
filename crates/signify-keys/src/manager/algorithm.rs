@@ -40,8 +40,7 @@ pub enum KeyAlgorithm {
 /// Which key creator an algorithm selects.
 ///
 /// Only two algorithms have one. Making this a separate two-variant enum is what lets
-/// [`KeyCreator`](super::KeyCreator) be total: the reference's `Creatory` takes all four and throws
-/// for two of them at the moment a key is needed.
+/// [`KeyCreator`](super::KeyCreator) be total.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum CreatorKind {
     /// Deterministic derivation from a salt.

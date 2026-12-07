@@ -19,8 +19,7 @@ pub const DEFAULT_BOOT_URL: &str = "http://localhost:3903";
 
 /// Exact length of a client passcode, in characters.
 ///
-/// The reference checks `bran.length < 21` and then slices the first 21 characters, so a longer
-/// one is silently truncated. Here the length is exact, because a passcode that derives different
+/// A longer passcode is refused rather than truncated, because a passcode that derives different
 /// keys from the one a caller typed is worse than one that is refused.
 pub const PASSCODE_LENGTH: usize = 21;
 
@@ -137,9 +136,8 @@ impl ClientConfig {
 
     /// Sets how much key derivation costs.
     ///
-    /// The reference has no equivalent — it always pays the production profile. The cheap profile
-    /// exists for tests and derives **different keys**, so a client configured with it cannot talk
-    /// to an agent booted without it.
+    /// The cheap profile exists for tests and derives **different keys**, so a client configured
+    /// with it cannot talk to an agent booted without it.
     #[must_use]
     pub const fn with_derivation_cost(mut self, cost: DerivationCost) -> Self {
         self.derivation_cost = cost;
@@ -188,12 +186,12 @@ impl ClientConfig {
 
     /// Names the controller this client connects as, rather than the one its passcode incepts.
     ///
-    /// A controller's prefix is the digest of its inception event, and that event derives from
-    /// the passcode it was **booted** with. After a passcode rotation the controller keeps that
-    /// prefix, but the new passcode incepts a different one, so a client that knows only the new
-    /// passcode asks for an agent that does not exist. The reference has the same gap and no way
-    /// around it. A caller that has rotated must keep this prefix with the new passcode and pass
-    /// it here; [`ConnectedClient::rotate_passcode`](crate::client::ConnectedClient::rotate_passcode)
+    /// A controller's prefix is the digest of its inception event, and that event derives from the
+    /// passcode it was **booted** with. After a passcode rotation the controller keeps that prefix,
+    /// but the new passcode incepts a different one, so a client that knows only the new passcode
+    /// asks for an agent that does not exist. A caller that has rotated must keep this prefix with
+    /// the new passcode and pass it here;
+    /// [`ConnectedClient::rotate_passcode`](crate::client::ConnectedClient::rotate_passcode)
     /// records it in the rotated client's configuration.
     ///
     /// Supplying a prefix confers nothing: connecting still requires the agent to be delegated to
@@ -232,7 +230,7 @@ mod tests {
                 actual: 5
             })
         ));
-        // The reference silently truncates a longer one; here it is refused.
+        // A longer one is refused, not truncated.
         assert!(matches!(
             Passcode::new("0123456789abcdefghijkl"),
             Err(ClientError::InvalidPasscodeLength {

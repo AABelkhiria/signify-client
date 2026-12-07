@@ -8,26 +8,22 @@
 //! This ports `Operations.wait` from the pinned `src/keri/app/coring.ts`, together with the
 //! private `hasDepends` it consults and the `throwIfFailed` it applies at every exit.
 //!
-//! # It is bounded, where the reference is not
+//! # It is bounded
 //!
-//! Upstream `wait` is a `while (true)` with no deadline, no attempt cap, and an abort signal read
-//! only *after* a sleep of up to ten seconds — so an operation the agent never finishes is polled
-//! for as long as the process lives, and a caller who gives up still waits out the current delay.
-//! Here the schedule is a [`PollPolicy`], which is the HTTP layer's [`RetryPolicy`] — the same
-//! formula, so every recorded delay still reproduces — plus the two bounds the reference lacks.
-//! Its default deadline is **thirty seconds**, which is not invented: it is what the reference's
-//! own `waitOperation` integration helper supplies through `AbortSignal.timeout(30000)`.
+//! The schedule is a [`PollPolicy`], which is the HTTP layer's [`RetryPolicy`] — the reference's
+//! formula, so every recorded delay still reproduces — plus an attempt cap and a deadline. The
+//! default deadline is **thirty seconds**, which is what the reference's own `waitOperation`
+//! integration helper supplies through `AbortSignal.timeout(30000)`.
 //!
-//! Cancellation is dropping the future, which is the transport's decision for this whole crate, so
-//! there is no signal to read late: dropping cancels the outstanding request or sleep at once.
+//! Cancellation is dropping the future, which is the transport's decision for this whole crate:
+//! dropping cancels the outstanding request or sleep at once.
 //!
 //! # The dependency chain is one link long
 //!
-//! `wait` calls itself on `op.metadata.depends`, which reads as arbitrary depth. It is not: the
-//! schema declares `depends` on exactly three shapes — a registry, a credential, and a delegator
-//! operation — and all three declare it as a `KelOperation`, whose own metadata declares none. The
-//! reference's type declarations bound its recursion at one link, so this is a loop over one
-//! optional dependency rather than a recursion over remote data. See `fixtures/client-operation-wait/`.
+//! The schema declares `depends` on exactly three shapes — a registry, a credential, and a
+//! delegator operation — and all three declare it as a `KelOperation`, whose own metadata declares
+//! none. So this is a loop over one optional dependency rather than a recursion over remote data.
+//! See `fixtures/client-operation-wait/`.
 //!
 //! # Example
 //!
@@ -36,7 +32,7 @@
 //! use signify_client::operation::{PollPolicy, PollingLimit};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! // The reference's own schedule, with the bounds it lacks.
+//! // The reference's own schedule, bounded.
 //! let policy = PollPolicy::builder()
 //!     .max_attempts(20)
 //!     .deadline(Duration::from_secs(60))
@@ -78,9 +74,9 @@ pub const DEFAULT_DEADLINE: Duration = Duration::from_secs(30);
 
 /// How many attempts a default policy makes before giving up.
 ///
-/// The reference makes unboundedly many. Twenty is what the default schedule fits inside
-/// [`DEFAULT_DEADLINE`] with room to spare: the un-jittered delays sum past thirty seconds by the
-/// tenth, so in practice the deadline is the binding limit and this is a backstop.
+/// Twenty is what the default schedule fits inside [`DEFAULT_DEADLINE`] with room to spare: the
+/// un-jittered delays sum past thirty seconds by the tenth, so in practice the deadline is the
+/// binding limit and this is a backstop.
 pub const DEFAULT_MAX_ATTEMPTS: u32 = 20;
 
 /// One operation another is waiting on.
@@ -151,11 +147,11 @@ impl PollableMetadata for KelMetadata {}
 impl PollableMetadata for Value {
     /// Reads a dependency out of metadata whose family is not yet known.
     ///
-    /// This is the closest honest equivalent of the reference's `'depends' in op.metadata`, and it
-    /// is what lets an [`UntypedOperation`](keria_types::api::UntypedOperation) be waited on
-    /// exactly as upstream's union overload can be. A `depends` that is not an object naming a
-    /// string `name` is treated as absent, which is what the truthiness test beside the reference's
-    /// own guard does.
+    /// This is the counterpart of the reference's `'depends' in op.metadata`, and it is what lets
+    /// an [`UntypedOperation`](keria_types::api::UntypedOperation) be waited on exactly as
+    /// upstream's union overload can be. A `depends` that is not an object naming a string `name`
+    /// is treated as absent, which is what the truthiness test beside the reference's own guard
+    /// does.
     fn dependency(&self) -> Option<Dependency> {
         let depends = self.get("depends")?;
         Some(Dependency {
@@ -210,8 +206,6 @@ impl<M, R> Completed<M, R> {
 }
 
 /// Which bound stopped a poll before the operation finished.
-///
-/// The reference has neither, so it has no such state: its loop simply does not end.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[non_exhaustive]
 pub enum PollingLimit {
@@ -303,7 +297,7 @@ impl PollPolicy {
 }
 
 impl Default for PollPolicy {
-    /// The reference's delay shape with the bounds it lacks.
+    /// The reference's delay shape, bounded.
     ///
     /// 50 ms doubling to a 10 s ceiling above a 10 ms floor — upstream's own defaults — capped at
     /// [`DEFAULT_MAX_ATTEMPTS`] attempts and [`DEFAULT_DEADLINE`], and jittered, which is the retry
@@ -380,8 +374,7 @@ impl PollPolicyBuilder {
 
     /// Removes the total budget, leaving the attempt count as the only bound.
     ///
-    /// This is as close to the reference's unbounded loop as this type allows: `wait` still stops
-    /// after [`max_attempts`](Self::max_attempts) rather than never.
+    /// `wait` still stops after [`max_attempts`](Self::max_attempts).
     #[must_use]
     pub const fn without_deadline(mut self) -> Self {
         self.deadline = None;
@@ -487,15 +480,14 @@ impl<'client> Poller<'client> {
     ///
     /// # The dependency is skipped when it has *finished*, not when it has succeeded
     ///
-    /// The reference's guard is `!op.metadata.depends.done`, so a dependency the snapshot already
-    /// reports as done-**and-failed** is passed over in silence and the parent is polled as though
-    /// nothing were wrong. That is reproduced here, because the parent's own outcome is the thing
-    /// being waited on and the agent still decides it — but it is named rather than left implicit.
+    /// A dependency the snapshot already reports as done-**and-failed** is passed over and the
+    /// parent is polled, as the reference's `!op.metadata.depends.done` guard does: the parent's
+    /// own outcome is the thing being waited on and the agent still decides it.
     ///
     /// # Cancellation
     ///
     /// Dropping the returned future cancels the outstanding request or sleep immediately. There is
-    /// no abort signal, and so no equivalent of the reference's reading one only after waking.
+    /// no abort signal.
     ///
     /// # Errors
     ///
@@ -595,8 +587,8 @@ impl<'client> Poller<'client> {
         let _ = self;
         let name = operation.name.clone();
         let metadata = operation.metadata;
-        // The operations family's `completed` is the reference's `throwIfFailed`, with the pending
-        // state told apart; it cannot report pending here, because the caller has just checked.
+        // The operations family's `completed` cannot report pending here, because the caller has
+        // just checked.
         let response = completed(Operation {
             name: operation.name,
             metadata: None::<M>,
@@ -864,7 +856,6 @@ mod tests {
         let policy = PollPolicy::builder().without_deadline().max_attempts(3).build()?;
         assert_eq!(policy.deadline(), None);
         assert_eq!(policy.max_attempts(), 3);
-        // Which is the whole difference from upstream: `while (true)` has neither bound.
         Ok(())
     }
 

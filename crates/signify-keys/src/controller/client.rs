@@ -26,12 +26,9 @@ pub const CONTROLLER_STEM: &str = "signify:controller";
 pub struct ControllerOptions {
     /// The rotation index keys derive at; the reference's `ridx`, default zero.
     ///
-    /// The reference exposes `ridx` as a mutable public field and its client assigns it after
-    /// construction *without re-deriving any key*, so the field and the keys can disagree. Here
-    /// the index is fixed at construction and always agrees with the derived keys; that silent
-    /// inconsistency is unrepresentable.
+    /// The index is fixed at construction and always agrees with the derived keys.
     pub rotation_index: u32,
-    /// How much key derivation costs; the reference hardcodes the production profile.
+    /// How much key derivation costs.
     pub derivation_cost: DerivationCost,
 }
 
@@ -120,11 +117,6 @@ impl DerivedKeys {
 /// the client submits. It performs no I/O; `signify-client` owns the requests these artifacts
 /// travel in.
 ///
-/// The reference also carries two members that are not ported: a `verfers` getter that calls a
-/// property as a function and therefore throws on every use, and a `derive` method nothing calls,
-/// which reads a different state shape than the constructor and throws on its own `undefined`
-/// branch. Both are recorded as divergences in the `keri-controller` fixture.
-///
 /// ```
 /// use keri_cesr::crypto::salt::SecurityTier;
 /// use signify_keys::controller::{Controller, ControllerOptions};
@@ -164,8 +156,8 @@ impl Controller {
     ///
     /// Returns [`ManagerError::PasscodeTooShort`]
     /// or [`ManagerError::InvalidPasscode`] via
-    /// [`ControllerError::Manager`] for an unusable passcode — the reference instead slices
-    /// whatever it is given and fails much later — and layered derivation or event failures.
+    /// [`ControllerError::Manager`] for an unusable passcode, and layered derivation or event
+    /// failures.
     pub fn new(passcode: &str, tier: SecurityTier) -> Result<Self, ControllerError> {
         Self::with_options(passcode, tier, ControllerOptions::default())
     }
@@ -189,9 +181,8 @@ impl Controller {
     ///
     /// The reference's rule is kept: an event at sequence number zero is *not* adopted — the
     /// controller rebuilds its own inception from the derived keys, which for a well-formed state
-    /// is the same event. A later establishment event is adopted as found; the reference performs
-    /// no check that it belongs to the derived keys, and neither does this, which the
-    /// `keri-controller` fixture pins.
+    /// is the same event. A later establishment event is adopted as found, with no check that it
+    /// belongs to the derived keys, which the `keri-controller` fixture pins.
     ///
     /// # Errors
     ///
@@ -434,7 +425,7 @@ mod tests {
     #[test]
     fn restore_adopts_a_later_establishment_event_unchecked() -> Result<(), Box<dyn Error>> {
         // Any event past sequence zero is adopted as found — even one that belongs to different
-        // keys, because the reference performs no ownership check.
+        // keys.
         let mut other = ephemeral_controller("abcdefghijk0123456789")?;
         other.approve_delegation(&agent("0")?)?;
         let foreign = SerializedEvent::parse(other.current_event().raw())?;

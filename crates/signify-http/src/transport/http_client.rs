@@ -29,9 +29,8 @@ use crate::transport::{Transport, TransportFuture};
 
 /// How long a request may take before it is abandoned, unless configured otherwise.
 ///
-/// The reference sets no timeout anywhere, so a call there can hang until the platform gives up.
-/// A default exists here because an SDK that can hang forever is not one an application can hold
-/// a lock across.
+/// A default exists because an SDK that can hang forever is not one an application can hold a
+/// lock across.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Where `http://` is allowed.

@@ -23,15 +23,13 @@ const SALT_CODE_LENGTH: usize = 2;
 
 /// Generates a fresh client passcode.
 ///
-/// The reference builds a salt from sixteen random bytes and slices `qb64.substring(2, 23)` — it
-/// drops the two-character derivation code and keeps twenty-one of the twenty-two remaining
-/// characters, which is exactly the length its own constructor requires. That is reproduced, so a
-/// passcode generated here is one the reference would accept and vice versa.
+/// The passcode is a salt built from sixteen random bytes and sliced `qb64.substring(2, 23)`, as
+/// the reference does: the two-character derivation code is dropped and twenty-one of the
+/// twenty-two remaining characters kept. A passcode generated here is one the reference would
+/// accept and vice versa.
 ///
-/// The upstream issue the slice cites is that the discarded twenty-second character costs entropy:
-/// the result carries 126 bits of the 128 drawn. That is a property of the format both
-/// implementations share, not something this port can change without producing passcodes the
-/// reference cannot use.
+/// The discarded twenty-second character costs entropy: the result carries 126 bits of the 128
+/// drawn.
 ///
 /// # Errors
 ///

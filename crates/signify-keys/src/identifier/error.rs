@@ -16,32 +16,19 @@ use keri_protocol::threshold::ThresholdError;
 #[non_exhaustive]
 pub enum IdentifierError {
     /// A habitat already exists under the requested name.
-    ///
-    /// The reference's `makeHab` silently overwrites the map entry while still creating a second
-    /// identifier in the manager, so the first habitat's handle is lost but its keys remain. That
-    /// is refused here; the divergence is recorded in the `keri-habery` fixture.
     DuplicateHabitat {
         /// The name already in use.
         name: String,
     },
     /// A non-transferable habitat was asked to commit to next keys.
-    ///
-    /// The reference silently forces the next-key count to zero; an explicit conflicting request
-    /// is refused here instead of being discarded.
     NonTransferableNextKeys {
         /// The next-key count the request carried.
         requested: usize,
     },
     /// A non-transferable habitat was given a non-zero next-key threshold.
-    ///
-    /// The reference silently forces the threshold to zero; an explicit conflicting request is
-    /// refused here instead of being discarded.
     NonTransferableNextThreshold,
     /// A non-transferable habitat was given a prefix derivation other than the basic
     /// non-transferable one.
-    ///
-    /// The reference silently replaces whatever derivation code was passed; an explicit
-    /// conflicting request is refused here instead of being discarded.
     NonTransferableDerivation {
         /// The derivation code the request carried.
         code: &'static str,
@@ -49,8 +36,7 @@ pub enum IdentifierError {
     /// A non-transferable habitat was given content its inception event may not carry.
     ///
     /// A non-transferable identifier can never rotate, so its inception event must not name
-    /// witnesses or anchor data. The reference's own prefix derivation rejects this too, but only
-    /// after every key has already been derived.
+    /// witnesses or anchor data.
     NonTransferableContent {
         /// The event field that would not be empty.
         label: &'static str,

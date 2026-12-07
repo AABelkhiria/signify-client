@@ -9,20 +9,16 @@
 //!
 //! # One submission, not five
 //!
-//! Upstream there is a method per route, each appending its own path segment and accepting any
-//! `exn` — so posting a grant through `submitApply` addresses `/ipex/apply` with a message whose own
-//! `r` field says `/ipex/grant`, and posting an apply through `submitGrant` attaches an `atc` the
-//! message never had. Both are recorded in `fixtures/client-ipex/`. Here there is one
-//! [`Ipex::submit`] and the path segment is read from the message's own
-//! [`route`](signify_keys::acdc::ipex::IpexMessage::route), so the resource and the route cannot disagree.
+//! There is one [`Ipex::submit`] and the path segment is read from the message's own
+//! [`route`](signify_keys::acdc::ipex::IpexMessage::route), so the resource and the route cannot
+//! disagree.
 //!
 //! # The route decides the body
 //!
-//! An apply and an agree send `{exn, sigs, rec}`; an offer, a grant, and an admit send
-//! `{exn, sigs, atc, rec}`. That is upstream's own split: `submitApply` and `submitAgree` take no
-//! `atc` parameter, although their builders return one. It costs nothing, because neither route
-//! embeds anything and so neither attachment is ever non-empty — which a property asserts rather
-//! than assumes.
+//! An apply and an agree send `{exn, sigs, rec}`; an offer, a grant, and an admit send `{exn, sigs,
+//! atc, rec}`, which is upstream's own split. It costs nothing, because neither route embeds
+//! anything and so neither attachment is ever non-empty — which a property asserts rather than
+//! assumes.
 
 use keri_protocol::prefix::IdentifierPrefix;
 use keri_protocol::serialization::{Sad, SadValue};
@@ -58,8 +54,7 @@ const fn route_segment(route: IpexRoute) -> &'static str {
 
 /// Returns whether a route's submission body carries an `atc` field.
 ///
-/// Upstream this is not a decision at all — it is which of the five methods a caller happened to
-/// call. `submitApply` and `submitAgree` declare no `atc` parameter; the other three do.
+/// Upstream `submitApply` and `submitAgree` declare no `atc` parameter; the other three do.
 #[must_use]
 const fn carries_attachment(route: IpexRoute) -> bool {
     match route {
@@ -70,9 +65,8 @@ const fn carries_attachment(route: IpexRoute) -> bool {
 
 /// One submitted IPEX message, with the agent's answer.
 ///
-/// The reference's submitters return `response.json()` cast to an `ExchangeOperation`; here the
-/// body is owned bytes and [`Self::operation`] decodes it, so a wrong-shaped answer is a typed
-/// failure rather than something a caller reads as an operation.
+/// The body is owned bytes and [`Self::operation`] decodes it, so a wrong-shaped answer is a typed
+/// failure.
 #[derive(Clone, Debug)]
 pub struct SubmittedIpexMessage {
     route: IpexRoute,
@@ -125,12 +119,11 @@ impl<'client> Ipex<'client> {
     /// both the address and whether the body carries an attachment.
     ///
     /// **The recipients are not checked against the message.** An IPEX message names its addressee
-    /// in its own `rp` and `a.i` fields, and neither this nor the reference compares the delivery
-    /// list with it — a grant addressed to one identifier can be handed to the agent for delivery
-    /// to another. Every call site in the pinned reference passes exactly one recipient and it is
-    /// the addressee, but the endpoint accepts a list and a multisig sender plausibly needs more
-    /// than one, so the list is the caller's. What is refused is an **empty** one, which asks the
-    /// agent to deliver to nobody.
+    /// in its own `rp` and `a.i` fields, and nothing here compares the delivery list with it — a
+    /// grant addressed to one identifier can be handed to the agent for delivery to another. The
+    /// endpoint accepts a list and a multisig sender plausibly needs more than one, so the list is
+    /// the caller's. What is refused is an **empty** one, which asks the agent to deliver to
+    /// nobody.
     ///
     /// # Errors
     ///
@@ -208,8 +201,8 @@ mod tests {
 
     #[test]
     fn every_segment_is_the_last_component_of_its_own_route() {
-        // The address and the `r` field the message carries can only agree if this holds, and it
-        // is what lets one `submit` replace the reference's five methods.
+        // The address and the `r` field the message carries can only agree if this holds, and it is
+        // what lets one `submit` serve all five routes.
         for route in IpexRoute::ALL {
             assert_eq!(route.as_str(), format!("/{IPEX_SEGMENT}/{}", route_segment(route)));
         }
@@ -279,7 +272,6 @@ mod tests {
 
     #[test]
     fn an_empty_recipient_list_names_the_route_it_refused() {
-        // The reference sends `"rec":[]`, asking the agent to deliver to no one.
         let error = ClientError::NoIpexRecipients {
             route: IpexRoute::Grant.as_str(),
         };
@@ -288,7 +280,7 @@ mod tests {
 
     #[test]
     fn a_recipient_is_a_validated_prefix() {
-        // The reference copies any string into `rec`; here each is a parsed prefix.
+        // Each recipient is a parsed prefix.
         for hostile in ["", "not a prefix", "a/b", "ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwr"] {
             assert!(
                 IdentifierPrefix::from_qb64(hostile).is_err(),

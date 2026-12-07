@@ -32,9 +32,7 @@ pub type SleepFuture<'clock> = Pin<Box<dyn Future<Output = ()> + Send + 'clock>>
 /// Implementations are shared across threads, so they are `Send + Sync`.
 ///
 /// Dropping a [`SleepFuture`] must cancel the wait and do nothing else observable; that is how a
-/// retry is cancelled, and it is the one thing the reference cannot do — `Operations.wait` checks
-/// its abort signal only *after* waking, so aborting during a sleep still waits out the full
-/// delay.
+/// retry is cancelled.
 pub trait Clock: fmt::Debug + Send + Sync {
     /// Returns a monotonic reading, used to measure a total deadline.
     fn now(&self) -> Instant;

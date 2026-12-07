@@ -11,16 +11,13 @@
 //! and the second from the reference's own syntax tree. Reproducing it exactly is what lets a Rust
 //! client keep the timing a KERIA deployment was tuned against.
 //!
-//! # What is added, and why
+//! # Bounds and jitter
 //!
-//! **Bounds.** `Operations.wait` is a `while (true)` with no deadline and no attempt cap, so an
-//! operation the agent never finishes hangs the caller forever. [`RetryPolicy`] requires a maximum
-//! attempt count and accepts an optional total deadline, so a schedule always terminates.
+//! **Bounds.** [`RetryPolicy`] requires a maximum attempt count and accepts an optional total
+//! deadline, so a schedule always terminates.
 //!
-//! **Jitter.** The reference's delay is a pure function of the attempt number, so every client
-//! that started an operation at the same moment retries at the same moments forever.
-//! Retry delay must use jitter; [`Jitter::Equal`] is the default and [`Jitter::None`] reproduces
-//! the reference's schedule exactly.
+//! **Jitter.** Retry delay must use jitter; [`Jitter::Equal`] is the default and [`Jitter::None`]
+//! reproduces the reference's schedule exactly.
 //!
 //! # The floor is applied outside the ceiling
 //!
@@ -114,10 +111,8 @@ fn scale(span: Duration, randomness: u32) -> Duration {
 
 /// Which methods a policy will retry automatically.
 ///
-/// The reference's integration helper retries whatever its callback threw, and the suites wrap
-/// whole credential lookups in it — so a `POST` that already created something is repeated on any
-/// failure. An automatic retry is allowed only when a request is known repeatable, which is
-/// what the default enforces.
+/// An automatic retry is allowed only when a request is known repeatable, which is what the
+/// default enforces.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[non_exhaustive]
 pub enum RetryScope {
@@ -155,10 +150,8 @@ impl RetryScope {
 /// limit, and the three gateway failures that mean the request never reached its destination or
 /// its answer never came back.
 ///
-/// `500` and `501` are deliberately excluded. A `500` from KERIA is an unhandled exception that
-/// will recur on the same input, so repeating it spends a deadline to reach the same place, and
-/// `501` is permanent. The reference draws no distinction at all — its helper retries every
-/// failure — so there is no upstream behaviour to preserve here.
+/// `500` and `501` are deliberately excluded. A `500` will recur on the same input, so repeating
+/// it spends a deadline to reach the same place, and `501` is permanent.
 #[must_use]
 pub const fn is_transient_status(status: StatusCode) -> bool {
     matches!(status.as_u16(), 408 | 429 | 502 | 503 | 504)
@@ -330,8 +323,8 @@ impl RetryPolicy {
 impl Default for RetryPolicy {
     /// The workspace's default policy.
     ///
-    /// The reference's own delay shape — 50 ms doubling to a 10 s ceiling — with the bounds it
-    /// lacks: five attempts and a thirty-second total budget, jittered, `GET` only.
+    /// The reference's own delay shape — 50 ms doubling to a 10 s ceiling — bounded: five
+    /// attempts and a thirty-second total budget, jittered, `GET` only.
     fn default() -> Self {
         Self {
             max_attempts: NonZeroU32::new(5).unwrap_or(NonZeroU32::MIN),
@@ -418,7 +411,7 @@ impl RetryPolicyBuilder {
     /// Removes the total time budget, leaving the attempt count as the only bound.
     ///
     /// The schedule still terminates: retries must be bounded, which is why there is no way to
-    /// remove *both* bounds and reproduce the reference's `while (true)`.
+    /// remove *both* bounds.
     #[must_use]
     pub const fn without_deadline(mut self) -> Self {
         self.deadline = None;
@@ -651,8 +644,7 @@ impl Backoff {
 
         if let Some(deadline) = self.policy.deadline {
             let elapsed = now.saturating_duration_since(self.started);
-            // The wait must finish inside the budget, not merely start inside it: the reference
-            // checks its timeout only at the top of the loop, so its last sleep can run past it.
+            // The wait must finish inside the budget, not merely start inside it.
             if elapsed.saturating_add(delay) >= deadline {
                 return RetryDecision::Stop(StopReason::DeadlineElapsed);
             }

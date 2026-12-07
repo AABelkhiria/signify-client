@@ -29,19 +29,9 @@
 //! answers a step takes that [`ReceivedStep`] and reads what it needs out of it, so the SAID a
 //! reply chains to is the SAID of the message in hand and cannot be anything else.
 //!
-//! **Upstream a notification's SAID is not required to exist.** `waitAndMarkNotification` ends
-//! `return notes[notes.length - 1]?.a.d ?? ''`, so a notification without an `a.d` yields the empty
-//! string — and `admitMultisig` passes that straight into `grantSaid` and builds an admit chained
-//! to nothing. The integration test that runs the same step by hand guards it with
-//! `assert(grantNotification.a.d)` first; the helper beside it does not.
-//!
 //! # And every step is read only once
 //!
-//! `waitAndMarkNotification` marks **every** matching notification read and returns the SAID of the
-//! last one. A holder group waiting on `/exn/ipex/grant` with several grants outstanding therefore
-//! admits an arbitrary one and silently marks the rest read; the parameter that would have said how
-//! many to expect is still in the tree, commented out, on `admitMultisig`. Here
-//! [`Presentation::waiting`] returns them all and the caller answers each.
+//! [`Presentation::waiting`] returns every matching notification and the caller answers each.
 //!
 //! # A disclosure carries the credential it already has
 //!
@@ -49,20 +39,14 @@
 //! with its own CESR attachment. A holder disclosing a credential it received holds all six pieces
 //! already, and [`disclosure_from_record`] assembles them.
 //!
-//! The reference assembles them three different ways in one tree. Its presentation grant passes all
-//! three attachments; its issuance grant passes only the anchor's; and `multisig-holder.test.ts`
-//! passes none at all — which sends `Ipex.grant` down the branch that **re-signs the anchoring
-//! event with the sender's own keeper**, whether or not the sender is the issuer. The credentials
-//! family refused that branch; this module never reaches it, because the attachments come from the
-//! credential.
+//! All three attachments come from the credential, so nothing is re-signed.
 //!
 //! # What is checked, and what is not
 //!
 //! The chain is checked: each answer names the message it was built from. The route is checked:
 //! answering a grant with an [`agree`](Presentation::agree) is a typed error rather than a message
-//! nobody can read. And the credential is checked on the way out — [`disclosure_from_record`] refuses any of
-//! the three events that does not hash to its own SAID. The reference rebuilds the same three with
-//! `new Serder(record.sad)` and compares nothing.
+//! nobody can read. And the credential is checked on the way out — [`disclosure_from_record`]
+//! refuses any of the three events that does not hash to its own SAID.
 //!
 //! What is *not* checked is whether the credential being disclosed is the one that was asked for.
 //! An agree names the offer it accepts and nothing else, so the link from the offered credential to
@@ -450,9 +434,7 @@ impl<'client> Presentation<'client> {
 
     /// Lists the unread notifications announcing steps on one route.
     ///
-    /// **All of them**, in the order the agent returned them. The reference's own waiter marks
-    /// every match read and returns only the last, so a holder with several grants outstanding
-    /// answers one and loses the others.
+    /// **All of them**, in the order the agent returned them.
     ///
     /// # Errors
     ///
@@ -472,8 +454,7 @@ impl<'client> Presentation<'client> {
     /// Reads the step one notification announces.
     ///
     /// The notification must name a SAID, and the message it names must carry the route the
-    /// notification claimed. Upstream neither holds: the waiter yields the empty string when a
-    /// notification has no `a.d`, and nothing anywhere compares the two routes.
+    /// notification claimed.
     ///
     /// # Errors
     ///

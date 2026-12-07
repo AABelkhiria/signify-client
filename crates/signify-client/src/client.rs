@@ -15,20 +15,17 @@
 //!
 //! # Connecting is a type change, not a flag
 //!
-//! The reference's `fetch` throws `client need to call connect first` when its authenticator is
-//! still null. Here [`SignifyClient::connect`] consumes the client and returns a
-//! [`ConnectedClient`], so there is no `fetch` to call before connecting and no null to check.
-//! Everything that genuinely works before connecting — booting, reading state — stays on the
-//! unconnected type.
+//! [`SignifyClient::connect`] consumes the client and returns a [`ConnectedClient`], so there is no
+//! `fetch` to call before connecting. Everything that genuinely works before connecting — booting,
+//! reading state — stays on the unconnected type.
 //!
 //! # Three calls are deliberately unsigned
 //!
-//! [`SignifyClient::boot`] cannot be signed: the agent it is creating does not exist yet. But
+//! [`SignifyClient::boot`] cannot be signed: the agent it is creating does not exist yet.
 //! [`ConnectedClient::approve_delegation`], [`ConnectedClient::save_old_passcode`], and
-//! [`ConnectedClient::delete_passcode`] bypass the signed path upstream too, calling the global
-//! `fetch` directly — so a passcode reaches the agent over an unsigned request. That is
-//! reproduced, because changing it would produce requests KERIA does not expect, and each method
-//! says so in its own documentation. See `fixtures/client-lifecycle/`.
+//! [`ConnectedClient::delete_passcode`] are unsigned too, as upstream — so a passcode reaches the
+//! agent over an unsigned request — and each method says so in its own documentation. See
+//! `fixtures/client-lifecycle/`.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -81,15 +78,13 @@ pub const APPROVAL_TYPE_INTERACTION: &str = "ixn";
 
 /// Value the boot body's `pidx` field always carries.
 ///
-/// The reference hardcodes `pidx: 1` while its own client field is zero, and nothing reads the
-/// value back. It is a constant here rather than a field, so the two cannot disagree.
+/// The reference's hardcoded `pidx: 1`.
 pub const BOOT_PREFIX_INDEX: i64 = 1;
 
 /// The agent and controller state a KERIA agent reports.
 ///
-/// This is the reference's `State`, whose four fields are `any`, `any`, and two numbers. Both
-/// halves are typed here: the agent's state is the shared [`KeyState`] record and the controller's
-/// establishment event is a parsed [`SerializedEvent`].
+/// This is the reference's `State`. Both halves are typed: the agent's state is the shared
+/// [`KeyState`] record and the controller's establishment event is a parsed [`SerializedEvent`].
 #[derive(Clone, Debug)]
 pub struct AgentState {
     agent: KeyState,
@@ -286,10 +281,9 @@ impl SignifyClient {
     ///
     /// # Errors
     ///
-    /// Returns [`ClientError::AgentNotFound`] for a 404 — the reference's own special case —
-    /// [`ClientError::Status`] for any other non-success answer, which the reference instead
-    /// parses as if it were state, [`ClientError::IncompleteAgentState`] for a body missing
-    /// either half, and [`ClientError::InvalidAgentIndex`] for an unreadable index.
+    /// Returns [`ClientError::AgentNotFound`] for a 404, [`ClientError::Status`] for any other
+    /// non-success answer, [`ClientError::IncompleteAgentState`] for a body missing either half,
+    /// and [`ClientError::InvalidAgentIndex`] for an unreadable index.
     pub async fn state(&self) -> Result<AgentState, ClientError> {
         // A rotated controller keeps the prefix its first passcode incepted, which the current
         // passcode no longer derives; the caller names it through the configuration.
@@ -323,10 +317,10 @@ impl SignifyClient {
     /// [`ClientConfig::with_controller_prefix`]. The connected client's configuration always
     /// carries the prefix, so it can be persisted from there.
     ///
-    /// Two checks the reference does not make: the reported controller must be the configured one,
-    /// and the passcode must derive the first signing key of its latest establishment event. Without
-    /// the second, a stale passcode — the one a rotation replaced — connects without complaint and
-    /// fails on its first signed request.
+    /// Two checks are made: the reported controller must be the configured one, and the passcode
+    /// must derive the first signing key of its latest establishment event. Without the second, a
+    /// stale passcode — the one a rotation replaced — would connect without complaint and fail on
+    /// its first signed request.
     ///
     /// The client is consumed, so a caller cannot hold an unconnected handle that looks usable.
     ///
@@ -503,10 +497,9 @@ impl ConnectedClient {
 
     /// Reserves the prefix index one creation will derive under, advancing the counter.
     ///
-    /// The reference increments its shared `pidx` *after* signing, so two concurrent creations
-    /// would read the same value and derive the same identifier's keys. Reserving first makes that
-    /// collision unrepresentable; the cost is that a creation which fails after reserving consumes
-    /// an index the reference would have reused, which leaves a gap and nothing else.
+    /// Reserving before signing means two concurrent creations cannot derive the same identifier's
+    /// keys; the cost is that a creation which fails after reserving consumes its index, which
+    /// leaves a gap and nothing else.
     pub(crate) fn reserve_prefix_index(&self) -> u32 {
         self.prefix_index.fetch_add(1, Ordering::SeqCst)
     }
@@ -528,8 +521,7 @@ impl ConnectedClient {
     /// Returns the operations endpoint family.
     ///
     /// A KERIA agent answers most write requests with a long-running operation rather than a
-    /// result, so this is the family every other one leans on. The reference exposes sixteen such
-    /// accessors; each arrives here with its own family rather than being stubbed ahead of it.
+    /// result, so this is the family every other one leans on.
     #[must_use]
     pub const fn operations(&self) -> Operations<'_> {
         Operations::new(self)
@@ -629,7 +621,7 @@ impl ConnectedClient {
     /// Returns the multisig workflows: bringing a group identifier into existence, and running it.
     ///
     /// A workflow rather than an endpoint family, like [`Self::poller`] — it composes several
-    /// families in an order the reference only ever writes in its own tests.
+    /// families.
     #[must_use]
     pub const fn multisig(&self) -> crate::multisig::Multisig<'_> {
         crate::multisig::Multisig::new(self)
@@ -644,8 +636,7 @@ impl ConnectedClient {
     /// Returns a poller for long-running agent operations.
     ///
     /// A KERIA agent answers most writes with an operation rather than a result, so this is where
-    /// most workflows end. It is bounded where the reference's own loop is not; see
-    /// [`operation`](crate::operation).
+    /// most workflows end. It is bounded; see [`operation`](crate::operation).
     #[must_use]
     pub fn poller(&self) -> Poller<'_> {
         Poller::new(self)
@@ -654,8 +645,7 @@ impl ConnectedClient {
     /// Returns the configuration endpoint family: what the *agent* was set up with.
     ///
     /// Named for whose configuration it reads, because [`Self::config`] already returns this
-    /// client's own — the reference has only one of the two, so its `client.config()` is
-    /// unambiguous where this would not be.
+    /// client's own.
     #[must_use]
     pub const fn agent_config(&self) -> Config<'_> {
         Config::new(self)
@@ -669,8 +659,7 @@ impl ConnectedClient {
     /// `Signify-Resource`. The signature covers the *external* URL's path, percent-decoded and
     /// encoded again, so `%2F` is signed as `/`.
     ///
-    /// The request is taken by value and a new one returned, where the reference mutates the
-    /// caller's own options object in place.
+    /// The request is taken by value and a new one returned.
     ///
     /// # Errors
     ///
@@ -704,7 +693,7 @@ impl ConnectedClient {
     /// Sets how far a response signature's time may be from this machine's clock.
     ///
     /// The default allows five minutes behind and one minute ahead; [`Freshness::Ignore`] turns the
-    /// check off, as the reference has it.
+    /// check off.
     #[must_use]
     pub fn with_freshness(mut self, freshness: Freshness) -> Self {
         self.authenticator = self.authenticator.with_freshness(freshness);
@@ -747,10 +736,8 @@ impl ConnectedClient {
 
     /// Approves the delegation of this controller to the agent.
     ///
-    /// **Unsigned.** The reference bypasses its own signed path here and calls the global `fetch`
-    /// directly, so the `PUT` anchoring the agent carries no HTTP signature; the `http-transport`
-    /// fixture records the same defect from the other side. Reproduced, because a signed request is
-    /// not what KERIA expects at this endpoint.
+    /// **Unsigned**, as upstream: the `PUT` anchoring the agent carries no HTTP signature, because
+    /// a signed request is not what KERIA expects at this endpoint.
     ///
     /// # Errors
     ///
@@ -783,16 +770,13 @@ impl ConnectedClient {
 
     /// Rotates this client to a new passcode; the reference's `SignifyClient.rotate`.
     ///
-    /// `identifiers` are the managed identifiers whose stored key material moves with the
-    /// passcode. Each one's material is opened with the old passcode's key, checked against the
-    /// key state the agent reports for it, and sealed again under the **new** passcode's key —
-    /// which the reference does not do, and which is the whole point of rotating. See
+    /// `identifiers` are the managed identifiers whose stored key material moves with the passcode.
+    /// Each one's material is opened with the old passcode's key, checked against the key state the
+    /// agent reports for it, and sealed again under the **new** passcode's key. See
     /// [`signify_keys::controller::rotation`].
     ///
     /// **Nothing moves locally until the agent accepts.** The rotation is computed first, sent
-    /// second, and adopted third: if the request fails, this client is exactly as it was. The
-    /// reference advances its controller before it sends, so a failed rotation there leaves a
-    /// client signing with a key the agent has never seen.
+    /// second, and adopted third: if the request fails, this client is exactly as it was.
     ///
     /// **The agent may have rotated even when this fails.** A timeout or a dropped answer says
     /// nothing about whether the rotation applied, and a retry cannot succeed once it has. Persist
@@ -805,27 +789,21 @@ impl ConnectedClient {
     /// **Persist the controller prefix with the new passcode.** The controller keeps the prefix its
     /// first passcode incepted, and the new passcode derives a different one, so a client started
     /// later from the new passcode alone asks for an agent that does not exist. The prefix is in
-    /// this client's configuration after the rotation — `self.config().controller_prefix()` — and
-    /// a later client passes it to [`ClientConfig::with_controller_prefix`]. The reference has no
-    /// way to reconnect at all.
+    /// this client's configuration after the rotation — `self.config().controller_prefix()` — and a
+    /// later client passes it to [`ClientConfig::with_controller_prefix`].
     ///
-    /// An identifier left out of `identifiers` keeps material sealed to the old passcode, which
-    /// the new one cannot open. The list is the caller's — the agent is the only party that knows
-    /// the whole set, and the reference passes whatever its caller passes — so this method cannot
-    /// check it; pass every managed identifier.
+    /// An identifier left out of `identifiers` keeps material sealed to the old passcode, which the
+    /// new one cannot open. The list is the caller's — the agent is the only party that knows the
+    /// whole set — so this method cannot check it; pass every managed identifier.
     ///
-    /// The rotation is built at the sequence number after the controller's current event — the
-    /// reference always writes one, which an agent whose log holds the connection's delegation
-    /// approval refuses with `500` — and a rotation the agent accepts becomes the controller's
-    /// current event, so the next one chains on it.
+    /// The rotation is built at the sequence number after the controller's current event, and a
+    /// rotation the agent accepts becomes the controller's current event, so the next one chains on
+    /// it.
     ///
-    /// **Signed with the key the rotation introduces.** The reference bypasses its signed path and
-    /// sends the `PUT` unsigned. A KERIA agent applies the rotation *first* and checks the request's
-    /// signature *afterwards*, against the controller's keys as they now stand: upstream KERIA
-    /// refuses an unsigned request there with `403` after it has already rotated, leaving the agent
-    /// one event ahead of a client that believes the rotation failed. Signing with the new key
-    /// satisfies both that check and a deployment that verifies only signed requests. On success
-    /// this client signs every later request with the new key too.
+    /// **Signed with the key the rotation introduces.** A KERIA agent applies the rotation *first*
+    /// and checks the request's signature *afterwards*, against the controller's keys as they now
+    /// stand, so the new key is the one that verifies. On success this client signs every later
+    /// request with the new key too.
     ///
     /// # Errors
     ///
@@ -932,9 +910,8 @@ impl ConnectedClient {
 
 /// One request an endpoint family asks the client to send.
 ///
-/// The reference's `fetch(path, method, data, extraHeaders)` takes a raw string path and an `any`
-/// body. Here the path is a [`ResourcePath`], which encodes every dynamic component exactly once,
-/// and the body is already-serialized bytes — this crate never decides a document's shape.
+/// The path is a [`ResourcePath`], which encodes every dynamic component exactly once, and the body
+/// is already-serialized bytes — this crate never decides a document's shape.
 #[derive(Clone)]
 pub struct ClientRequest {
     method: Method,

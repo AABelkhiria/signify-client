@@ -7,9 +7,8 @@
 //!
 //! The field order inside a block is the keeper's own `params()` literal, which is deliberately
 //! **not** the schema's declaration order: a salty keeper writes `sxlt` first and `tier` fifth
-//! where `SaltyState` declares `tier` first. The two genuinely differ upstream, because one is a
-//! request and the other a response. See `fixtures/client-identifiers/` and
-//! `fixtures/client-registries/`.
+//! where `SaltyState` declares `tier` first, because one is a request and the other a response. See
+//! `fixtures/client-identifiers/` and `fixtures/client-registries/`.
 
 use keri_cesr::crypto::verifier::KeyTransferability;
 use keri_protocol::prefix::IdentifierPrefix;

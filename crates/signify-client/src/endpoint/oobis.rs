@@ -19,12 +19,10 @@
 //!
 //! # An OOBI is a URL
 //!
-//! The reference declares `resolve(oobi: string)` and sends whatever it is given, so an empty
-//! string, a sentence, or a value carrying a newline all become `{"url":…}` and the agent is asked
-//! to fetch them. Here the argument is a [`RequestUrl`] — an absolute `http` or `https` URL of
-//! visible ASCII, no fragment, bounded — which is the same validator this crate's own requests use,
-//! and which preserves its bytes exactly rather than normalizing them. That matters for the same
-//! reason it mattered there: the URL is fetched byte for byte by somebody else.
+//! The argument is a [`RequestUrl`] — an absolute `http` or `https` URL of visible ASCII, no
+//! fragment, bounded — which is the same validator this crate's own requests use, and which
+//! preserves its bytes exactly rather than normalizing them. That matters for the same reason it
+//! mattered there: the URL is fetched byte for byte by somebody else.
 //!
 //! Two narrowings come with it, and neither refuses anything the pinned tree resolves. A scheme
 //! must be lowercase `http` or `https`, though RFC 3986 makes a scheme case-insensitive; and the
@@ -35,11 +33,9 @@
 //!
 //! # Every dynamic component is encoded exactly once
 //!
-//! All three of the reference's paths are built by string interpolation, and none of the four
-//! dynamic values is encoded: an alias holding `/` addresses a different identifier, a role holding
-//! `&` adds a query parameter of the caller's choosing, and an AID or a role filter holding `..`
-//! climbs out of its own segment. Request signing covers `@path`, so each also changes what a
-//! signature commits to. [`ResourcePath`] closes all four. See `fixtures/client-oobis/`.
+//! [`ResourcePath`] encodes all four dynamic values — the alias, the role, the AID, and the role
+//! filter — so none can leave its own segment or add a query parameter. See
+//! `fixtures/client-oobis/`.
 
 use keri_protocol::prefix::IdentifierPrefix;
 use keri_protocol::serialization::Sad;
@@ -79,10 +75,8 @@ pub const ROLE_PARAMETER: &str = "role";
 
 /// The role the reference falls back to when a caller names none.
 ///
-/// `get(name, role = 'agent')` writes this default into the query, so an omitted role is still an
-/// observable request. [`Oobis::get`] takes the role as an ordinary argument instead, so what
-/// reaches the wire is visible at the call site; this constant is here for a caller who wants the
-/// reference's choice by name. Exactly one call site in the pinned tree takes the default.
+/// [`Oobis::get`] takes the role as an ordinary argument, so what reaches the wire is visible at
+/// the call site; this constant is here for a caller who wants the reference's choice by name.
 pub const DEFAULT_ROLE: Role = Role::Agent;
 
 /// What to ask the agent to resolve; the reference's `resolve(oobi, alias?)` arguments.
@@ -313,8 +307,6 @@ mod tests {
 
     #[test]
     fn a_role_can_never_introduce_a_second_query_parameter() -> Result<(), Box<dyn Error>> {
-        // Upstream `get('aid', 'agent&extra=1')` sends `?role=agent&extra=1`, because the query is
-        // built by interpolation rather than with `URLSearchParams`.
         let role = Role::Other("agent&extra=1".to_owned());
         let path = oobi_path("aid", &role)?;
         assert_eq!(path.as_str(), "/identifiers/aid/oobis?role=agent%26extra%3D1");
@@ -333,9 +325,8 @@ mod tests {
             end_role_path(GROUP_AID, Some(&Role::Agent))?.as_str(),
             format!("/endroles/{GROUP_AID}/agent")
         );
-        // The AID the reference's integration test asks about and expects nothing back for is
-        // one character short of a qualified prefix, so this port cannot send it; the case it is
-        // making is reproduced with a valid one.
+        // An AID one character short of a qualified prefix cannot be sent; an unknown but valid one
+        // can.
         assert_eq!(UNKNOWN_AID.len(), 43);
         assert_eq!(GROUP_AID.len(), 44);
         assert!(IdentifierPrefix::from_qb64(UNKNOWN_AID).is_err());
@@ -348,7 +339,6 @@ mod tests {
 
     #[test]
     fn a_role_filter_can_never_climb_out_of_its_segment() -> Result<(), Box<dyn Error>> {
-        // Upstream `endroles(aid, '../identifiers')` addresses a resource two levels up.
         let role = Role::Other("../identifiers".to_owned());
         let path = end_role_path(GROUP_AID, Some(&role))?;
         assert_eq!(path.as_str(), format!("/endroles/{GROUP_AID}/..%2Fidentifiers"));
@@ -381,7 +371,6 @@ mod tests {
 
     #[test]
     fn an_oobi_that_could_not_resolve_is_not_a_url() {
-        // Every one of these is sent unchallenged by the reference.
         for hostile in [
             "",
             "not a url at all",
@@ -436,7 +425,6 @@ mod tests {
 
     #[test]
     fn an_answer_of_the_wrong_shape_is_refused() {
-        // The reference casts each of these to its declared type and hands it to the caller.
         for wrong in [r#"{"unexpected":true}"#, r#"{"role":"agent"}"#, "[]", "null"] {
             assert!(
                 serde_json::from_str::<Oobi>(wrong).is_err(),

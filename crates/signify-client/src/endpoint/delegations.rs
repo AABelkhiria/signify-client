@@ -19,20 +19,15 @@
 //!
 //! # The seal is a value, not a shape a caller guesses
 //!
-//! The reference declares the anchor `data?: any` and its own integration test assembles
-//! `{ i: delegatePrefix, s: '0', d: delegatePrefix }` by hand, reading the delegate's prefix out of
-//! a **string split of an operation name**. [`InceptionSeal::of`] builds the same three fields from
-//! the delegate's inception event, so the identifier, the sequence number, and the digest cannot
-//! disagree with each other or with the event they claim to anchor — and an event that is not a
-//! delegated inception is refused, because nobody will ever approve one.
+//! [`InceptionSeal::of`] builds the anchor's three fields — `i`, `s` and `d` — from the delegate's
+//! inception event, so the identifier, the sequence number, and the digest cannot disagree with
+//! each other or with the event they claim to anchor — and an event that is not a delegated
+//! inception is refused, because nobody will ever approve one.
 //!
 //! # And the anchor is not optional
 //!
-//! `data` is optional upstream, and `createInteract` wraps a non-array in one — so `approve(name)`
-//! with no anchor sends `"a": [null]`, an interaction whose seal list holds a JSON null and whose
-//! SAID is computed over it. **The reference's own unit test does exactly that**, which is why the
-//! only body the pinned tree publishes for this endpoint approves nothing at all. Here the seals
-//! are a required argument and an empty list is refused. See `fixtures/client-delegations/`.
+//! The seals are a required argument and an empty list is refused. See
+//! `fixtures/client-delegations/`.
 
 use keri_protocol::event::kind::EventKind;
 use keri_protocol::prefix::IdentifierPrefix;
@@ -61,10 +56,7 @@ pub const SEAL_DIGEST_LABEL: &str = "d";
 /// The seal a delegator anchors to approve a delegated inception.
 ///
 /// Three fields naming one event: the identifier it belongs to, where in that identifier's log it
-/// sits, and its digest. The reference writes them by hand from three separately-obtained values —
-/// and obtains the first by splitting an operation's name on a full stop — so nothing there
-/// prevents a seal that names one identifier at another's sequence number with a third's digest.
-/// Built from an event here, the three cannot disagree.
+/// sits, and its digest. Built from an event, the three cannot disagree.
 ///
 /// ```
 /// use signify_client::endpoint::delegations::InceptionSeal;
@@ -100,10 +92,7 @@ impl InceptionSeal {
     /// Names the inception a delegate just created, taking both values from the event itself.
     ///
     /// This is the form a delegate's own client uses: the identifier artifact carries the event, so
-    /// neither field is transcribed and neither can be the wrong one. The reference's own
-    /// integration test instead reads the delegate's prefix out of `op2.name.split('.')[1]` — the
-    /// *name of a long-running operation*, split on a full stop — while the prefix is sitting in
-    /// the inception the same call already returned.
+    /// neither field is transcribed and neither can be the wrong one.
     ///
     /// # Errors
     ///
@@ -177,9 +166,7 @@ impl<'client> Delegations<'client> {
     /// event this builds is an ordinary interaction; posting it to `delegation` rather than
     /// `events` is what tells the agent it completes a pending delegated inception.
     ///
-    /// **At least one seal is required.** Upstream's anchor is optional and `createInteract` wraps
-    /// a non-array, so an omitted one reaches the wire as `"a": [null]` — an approval of nothing,
-    /// which is what the reference's own unit test sends.
+    /// **At least one seal is required.**
     ///
     /// # Errors
     ///
@@ -305,7 +292,6 @@ mod tests {
         let built = InceptionSeal::of(&artifact)?;
         assert_eq!(built.delegate(), artifact.event.identifier());
         assert_eq!(built.digest().qb64()?, artifact.event.said().qb64()?);
-        // Which is what the reference reads out of an operation's name instead.
         let written = built.to_sad()?;
         assert_eq!(
             written.get_text(SEAL_IDENTIFIER_LABEL),

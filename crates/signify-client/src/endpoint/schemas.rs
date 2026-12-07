@@ -5,17 +5,14 @@
 //!
 //! # The path segment is singular
 //!
-//! Both addresses are `/schema`, not `/schemas`, while the class, the accessor, and this module are
-//! all plural. It is the one place in the file where the resource name and its accessor disagree,
-//! so the segment is a named constant here rather than a literal that could drift.
+//! Both addresses are `/schema`, not `/schemas`, so the segment is a named constant here rather
+//! than a literal that could drift.
 //!
 //! # A SAID is a SAID, not a string
 //!
-//! `get` upstream interpolates its argument straight into the path, so a value carrying `/`, `?`,
-//! or `#` addresses a different resource — and request signing covers `@path`, so it changes what
-//! the signature commits to. Here the argument is the validated [`Said`], which cannot hold a
-//! delimiter; a qualified digest's alphabet is URL-safe Base64, so every real SAID reaches the path
-//! byte-identical to what the reference sends. See `fixtures/client-schemas/`.
+//! The argument is the validated [`Said`], which cannot hold a delimiter; a qualified digest's
+//! alphabet is URL-safe Base64, so every real SAID reaches the path byte-identical to what the
+//! reference sends. See `fixtures/client-schemas/`.
 
 use keri_protocol::said::Said;
 use keria_types::api::Schema;
@@ -28,8 +25,7 @@ use crate::error::ClientError;
 
 /// Path segment the schema resource lives under.
 ///
-/// **Singular**, which is what the reference addresses, where the class and the accessor are
-/// plural.
+/// **Singular**, which is what the reference addresses.
 pub const SCHEMA_SEGMENT: &str = "schema";
 
 /// The schemas endpoint family.
@@ -50,10 +46,9 @@ impl<'client> Schemas<'client> {
 
     /// Reads one credential schema by its SAID.
     ///
-    /// The answer is returned as the agent sent it. Nothing here checks that the schema's own
-    /// `$id` is the SAID that was asked for — the reference does not either, and its integration
-    /// test makes that check at the call site. A caller who needs the guarantee should compare, or
-    /// verify the digest, which is `keri-protocol::said`'s job rather than an endpoint's.
+    /// The answer is returned as the agent sent it. Nothing here checks that the schema's own `$id`
+    /// is the SAID that was asked for. A caller who needs the guarantee should compare, or verify
+    /// the digest, which is `keri-protocol::said`'s job rather than an endpoint's.
     ///
     /// # Errors
     ///
@@ -71,9 +66,8 @@ impl<'client> Schemas<'client> {
 
     /// Reads every credential schema the agent holds.
     ///
-    /// There is no filter, range, or paging: the reference offers none and neither does this, so
-    /// an agent holding many schemas answers with all of them in one body, bounded only by
-    /// the transport's response-body limit.
+    /// There is no filter, range, or paging, so an agent holding many schemas answers with all of
+    /// them in one body, bounded only by the transport's response-body limit.
     ///
     /// # Errors
     ///
@@ -119,8 +113,7 @@ mod tests {
 
     #[test]
     fn a_value_that_would_escape_the_path_is_not_a_said() {
-        // The reference accepts any string and interpolates it raw, so `E/../schema?x=1#y`
-        // addresses a different resource entirely. There is no such value of this type.
+        // There is no value of this type that addresses a different resource.
         for hostile in [
             "E/../schema?x=1#y",
             "",
@@ -137,7 +130,6 @@ mod tests {
 
     #[test]
     fn a_schema_missing_a_required_field_is_refused() {
-        // The reference casts this to `Schema` and hands it to the caller.
         for wrong in [
             r#"{"$id":"EBfd"}"#,
             r#"{"$id":"EBfd","$schema":"x","title":"t","description":"d","type":"object"}"#,
@@ -160,8 +152,7 @@ mod tests {
         assert_eq!(schema.credential_type, "QC");
         assert!(!schema.additional_properties);
         assert_eq!(schema.required, ["i".to_owned(), "d".to_owned()]);
-        // `properties` stays JSON Schema, which is an open vocabulary — `keria-types` recorded that
-        // validating a credential against it is not a capability the reference has either.
+        // `properties` stays JSON Schema, which is an open vocabulary.
         assert_eq!(schema.properties.len(), 2);
         assert!(schema.properties.contains_key("nested"));
         Ok(())

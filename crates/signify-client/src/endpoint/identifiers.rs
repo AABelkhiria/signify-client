@@ -17,15 +17,12 @@
 //! Both are reproduced with the ordered [`Sad`], which is why a creation without a proxy sends four
 //! fields and a group creation sends seven. The algorithm block is the keeper's own `params()`
 //! order rather than the schema's declaration order — a salty keeper writes `sxlt` first and `tier`
-//! fifth, and the two genuinely differ upstream because one is a request and the other a response.
+//! fifth — because one is a request and the other a response.
 //!
 //! # Every path component is encoded
 //!
-//! Of the seven name-bearing paths in this file the reference encodes two — `get` and `update` —
-//! and concatenates the other five raw, so an alias holding a slash addresses a different resource
-//! *and* changes what a signature covers, because request signing covers `@path`. [`ResourcePath`]
-//! encodes every dynamic component exactly once and offers no way to skip it, so all seven agree
-//! here with the two the reference encodes. See `fixtures/client-identifiers/`.
+//! [`ResourcePath`] encodes every dynamic component exactly once and offers no way to skip it, so
+//! an alias can never leave its own segment. See `fixtures/client-identifiers/`.
 
 use core::marker::PhantomData;
 
@@ -71,11 +68,8 @@ pub struct Identifiers<'client> {
 
 /// One window of an agent's identifier records.
 ///
-/// The reference returns `{start, end, total, aids}`, filling the first three with zeroes when the
-/// answer carries no `content-range` at all — so a listing with entries reports a total of zero.
-/// Here the window is an [`Option`], because the response decoder already decided an absent header
-/// is `None` rather than three zeroes, and a caller can tell an empty window from an unreported
-/// one.
+/// The window is an [`Option`]: an answer with no `content-range` is `None`, so a caller can tell
+/// an empty window from an unreported one.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct IdentifierListing {
@@ -114,8 +108,7 @@ fn require_routable(name: &str) -> Result<(), ClientError> {
 /// What to authorize as an endpoint location; the reference's `LocSchemeArgs`.
 #[derive(Clone, Debug)]
 pub struct LocationSchemeRequest {
-    /// The URL being authorized. Carried as text, because the reference validates nothing and the
-    /// reply's meaning belongs to its consumer.
+    /// The URL being authorized. Carried as text: the reply's meaning belongs to its consumer.
     pub url: String,
     /// The scheme, defaulting to the reference's `http`.
     pub scheme: Option<String>,
@@ -127,9 +120,8 @@ pub struct LocationSchemeRequest {
 
 /// One artifact submitted to the agent, with the answer that came back.
 ///
-/// This is the reference's `EventResult`, whose `op()` calls `response.json()` on a response the
-/// caller may already have read — so calling it twice throws. Here the body is owned bytes, so
-/// [`Self::operation`] can be called as often as a caller likes.
+/// This is the reference's `EventResult`. The body is owned bytes, so [`Self::operation`] can be
+/// called as often as a caller likes.
 #[derive(Clone, Debug)]
 pub struct Submission<A> {
     artifact: A,
@@ -282,9 +274,7 @@ impl<'client> Identifiers<'client> {
     /// Reads one identifier record, requiring its key state.
     ///
     /// A multisig group still collecting member signatures has no key state; that is the one case
-    /// this refuses and [`Self::get_any`] does not. The reference selects between them with a
-    /// boolean parameter and three overload signatures, and throws
-    /// `No key state for identifier <name>`.
+    /// this refuses and [`Self::get_any`] does not.
     ///
     /// # Errors
     ///
@@ -338,9 +328,7 @@ impl<'client> Identifiers<'client> {
     /// Creates a managed identifier: derives its keys, signs its inception, and submits both.
     ///
     /// The prefix index the keys derive under is reserved from the client before anything is
-    /// derived, so two concurrent creations can never produce the same identifier. The reference
-    /// increments its shared `pidx` *after* signing instead, which two concurrent calls would
-    /// read identically.
+    /// derived, so two concurrent creations can never produce the same identifier.
     ///
     /// # Errors
     ///
@@ -674,8 +662,6 @@ mod tests {
             outcome,
             Err(ClientError::IdentifierNotAccepted { ref name }) if name == "group1"
         ));
-        // The reference throws `No key state for identifier group1`; the message names the same
-        // thing without being one.
         assert!(outcome.err().is_some_and(|error| error.to_string().contains("group1")));
         Ok(())
     }
@@ -692,8 +678,7 @@ mod tests {
 
     #[test]
     fn every_name_bearing_path_encodes_its_component() -> Result<(), Box<dyn Error>> {
-        // The reference encodes only `get` and `update`; here an alias can never leave its own
-        // segment, whichever path it reaches.
+        // An alias can never leave its own segment, whichever path it reaches.
         assert_eq!(Identifiers::record_path("a/b")?.as_str(), "/identifiers/a%2Fb");
         assert_eq!(
             Identifiers::sub_path("a/b", EVENTS_SEGMENT)?.as_str(),
@@ -720,7 +705,6 @@ mod tests {
             artifact: (),
             response: br#"{"name":"witness.EABC.0","metadata":{"pre":"EABC","sn":0},"done":false}"#.to_vec(),
         };
-        // The reference's `op()` consumes the response body, so a second call throws.
         assert_eq!(submission.operation()?.name, "witness.EABC.0");
         assert_eq!(submission.operation()?.name, "witness.EABC.0");
         assert!(submission.response_body().starts_with(b"{"));

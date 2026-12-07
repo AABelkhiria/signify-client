@@ -2,18 +2,16 @@
 //!
 //! An exchange message's `r` field says what the message means. The pinned
 //! `src/keri/app/exchanging.ts` exports thirteen constants for it — eight multisig coordination
-//! steps and the five IPEX steps — and thirteen `is*` guards and thirteen `assert*` assertions that
-//! do nothing but compare `r` with one of them.
+//! steps and the five IPEX steps.
 //!
-//! Here the thirteen are one enum, so a comparison is a `match` and the guards have nothing left to
-//! do. The five IPEX routes are **not redefined**: they are [`IpexRoute`], which already builds and
-//! submits those messages, so the table composes rather than duplicates.
+//! Here the thirteen are one enum, so a comparison is a `match`. The five IPEX routes are **not
+//! redefined**: they are [`IpexRoute`], which already builds and submits those messages, so the
+//! table composes rather than duplicates.
 //!
 //! # The table is not closed
 //!
-//! Thirteen constants, and the reference's own `Challenges.respond` sends a fourteenth —
-//! `/challenge/response` — which no constant, guard, or assertion names. A route this table does
-//! not name is therefore a message rather than an error; see
+//! `/challenge/response` is a real route this table does not name, so a route outside the table is
+//! a message rather than an error; see
 //! [`ClassifiedExchange::Other`](super::message::ClassifiedExchange::Other).
 
 use core::fmt;
@@ -77,11 +75,9 @@ impl MultisigRoute {
 
     /// Returns whether this step names the members it is proposing to.
     ///
-    /// Inception, rotation, and interaction carry `smids` — the reference declares it required on
-    /// exactly those three, and every call site in `test-integration/multisig.test.ts` sends it
-    /// together with `rmids`. The other five carry the group identifier alone there. This port
-    /// *sends* both lists on every route but *requires* them only where the reference does, so
-    /// a reference proposal carrying `{ gid }` alone is still read.
+    /// Inception, rotation, and interaction carry `smids`, which the reference declares required on
+    /// exactly those three. Both lists are *sent* on every route but *required* only on those, so a
+    /// proposal carrying `{ gid }` alone is still read.
     #[must_use]
     pub const fn names_members(self) -> bool {
         matches!(self, Self::Inception | Self::Rotation | Self::Interaction)
@@ -256,8 +252,7 @@ mod tests {
 
     #[test]
     fn a_route_the_table_does_not_name_is_refused_by_name() {
-        // The reference's own `Challenges.respond` sends this one, so it is a real route that
-        // simply is not in the table.
+        // A real route that simply is not in the table.
         let outcome = "/challenge/response".parse::<ExchangeRoute>();
         assert_eq!(
             outcome,

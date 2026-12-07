@@ -1,10 +1,5 @@
 //! The transport boundary: what a request and a response are, and who sends them.
 //!
-//! The pinned reference has no transport abstraction — `app/clienting.ts` calls the global
-//! `fetch` and every endpoint module calls that client — so there is nothing here to translate.
-//! The shape is this port's own instead, and the compatibility evidence is that the reference's
-//! own requests can be expressed exactly.
-//!
 //! # The trait is dyn-compatible on purpose
 //!
 //! [`Transport::execute`] returns a boxed future rather than being an `async fn`, because a

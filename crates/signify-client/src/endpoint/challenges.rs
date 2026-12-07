@@ -18,10 +18,8 @@
 //!
 //! # A strength is an entropy size, not a number
 //!
-//! `generate(strength = 128)` upstream stringifies whatever it is given straight into the query, so
-//! `1.5`, `NaN`, and `-1` all reach the agent. [`ChallengeStrength`] accepts only the five entropy
-//! sizes BIP39 defines, so a request that could not produce a mnemonic cannot be written. See
-//! `fixtures/client-challenges/`.
+//! [`ChallengeStrength`] accepts only the five entropy sizes BIP39 defines, so a request that could
+//! not produce a mnemonic cannot be written. See `fixtures/client-challenges/`.
 
 use keri_protocol::event::timestamp::Timestamp;
 use keri_protocol::prefix::IdentifierPrefix;
@@ -66,10 +64,8 @@ pub const CHALLENGE_WORDS_LABEL: &str = "words";
 
 /// How much entropy a generated challenge carries, in bits.
 ///
-/// BIP39 defines exactly five entropy sizes, and a mnemonic can be generated for no other. The
-/// reference takes a bare `number` and stringifies it into the query, so a fraction, a negative, or
-/// `NaN` reaches the agent as a request it cannot satisfy; this type refuses all three at
-/// construction.
+/// BIP39 defines exactly five entropy sizes, and a mnemonic can be generated for no other; this
+/// type refuses anything else at construction.
 ///
 /// ```
 /// use signify_client::endpoint::challenges::ChallengeStrength;
@@ -158,8 +154,7 @@ impl<'client> Challenges<'client> {
 
     /// Asks the agent for a fresh challenge word list.
     ///
-    /// The strength is a required argument, where the reference defaults it to 128 and writes that
-    /// default into the query — so what is asked for is visible at the call site.
+    /// The strength is a required argument, so what is asked for is visible at the call site.
     /// [`ChallengeStrength::BITS_128`] is the reference's value.
     ///
     /// # Errors
@@ -184,8 +179,8 @@ impl<'client> Challenges<'client> {
     ///
     /// # Errors
     ///
-    /// Returns [`ClientError::EmptyChallengeWords`] when no words are given — where the reference
-    /// asks the agent to confirm that nothing was signed — and whatever [`Self::generate`] returns.
+    /// Returns [`ClientError::EmptyChallengeWords`] when no words are given, and whatever
+    /// [`Self::generate`] returns.
     pub async fn verify(&self, source: &IdentifierPrefix, words: &[String]) -> Result<ChallengeOperation, ClientError> {
         if words.is_empty() {
             return Err(ClientError::EmptyChallengeWords);
@@ -208,9 +203,7 @@ impl<'client> Challenges<'client> {
     /// record, which [`contacts`](crate::endpoint::contacts) then reports. The SAID names the
     /// exchange message that answered — [`Self::verify`]'s completed operation carries it.
     ///
-    /// Nothing is returned: the reference hands back the platform `Response` without reading it, so
-    /// there is nothing a caller could use. A non-success status is already
-    /// [`ClientError::Status`].
+    /// Nothing is returned; a non-success status is already [`ClientError::Status`].
     ///
     /// # Errors
     ///
@@ -226,16 +219,14 @@ impl<'client> Challenges<'client> {
     /// Answers a challenge by signing its words into an exchange message.
     ///
     /// `alias` names the identifier being challenged — the one that signs and the one the message
-    /// is posted under, which upstream are two arguments that need not agree (see
-    /// [the exchanges module](crate::endpoint::exchanges)). The message goes out on
-    /// [`CHALLENGE_RESPONSE_ROUTE`] under [`CHALLENGE_TOPIC`], addressed and delivered to
-    /// `recipient` — the challenger, who will then ask their own agent to
-    /// [`verify`](Self::verify) it.
+    /// is posted under. The message goes out on [`CHALLENGE_RESPONSE_ROUTE`] under
+    /// [`CHALLENGE_TOPIC`], addressed and delivered to `recipient` — the challenger, who will then
+    /// ask their own agent to [`verify`](Self::verify) it.
     ///
     /// `Ok` means the agent took the message: wait on [`SentExchange::operation`] if it returns one.
     ///
-    /// The timestamp is a required argument, where the reference reads the system clock: a
-    /// message's `dt` is inside its SAID and inside every signature over it.
+    /// The timestamp is a required argument: a message's `dt` is inside its SAID and inside every
+    /// signature over it.
     ///
     /// An **empty word list** is refused, as [`Self::verify`] refuses one: it would answer a
     /// challenge nobody issued.
@@ -348,7 +339,7 @@ mod tests {
         for bits in ChallengeStrength::DECLARED {
             assert!(ChallengeStrength::new(bits).is_ok(), "{bits} was refused");
         }
-        // Everything the reference stringifies straight into the query and no generator accepts.
+        // Everything no generator accepts.
         for bits in [0_u32, 1, 127, 129, 160 - 1, 255, 257, 512, u32::MAX] {
             assert!(
                 ChallengeStrength::new(bits).is_err(),
@@ -399,7 +390,7 @@ mod tests {
     #[test]
     fn a_response_writes_the_same_label_the_verification_does() -> Result<(), Box<dyn Error>> {
         // `verify` sends `{"words": …}` to the agent and `respond` writes the same label into the
-        // message's attribute block; upstream they are two separate literals.
+        // message's attribute block.
         assert_eq!(CHALLENGE_WORDS_LABEL, "words");
 
         let words = words();
@@ -456,7 +447,6 @@ mod tests {
 
     #[test]
     fn an_answer_of_the_wrong_shape_is_refused() {
-        // The reference casts each of these and hands it to the caller.
         for wrong in [r#"{"unexpected":true}"#, "[]", "null", r#"{"dt":"2023-01-01"}"#] {
             assert!(
                 serde_json::from_str::<Challenge>(wrong).is_err(),

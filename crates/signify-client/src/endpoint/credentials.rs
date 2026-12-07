@@ -12,31 +12,21 @@
 //!
 //! # A credential arrives already built
 //!
-//! Upstream `issue` takes a loose `CredentialData` and assembles the ACDC, the issuance event, and
-//! the anchor inside the same method that performs the HTTP. Here the caller builds the credential
-//! with `CredentialBuilder` and hands it over, which is what lets this module do the one thing the
-//! reference cannot: **check that the credential's issuer is the identifier being used to anchor
-//! it.** Upstream the issuer is `args.i ?? hab.prefix` and nothing compares the two, so a
-//! credential can claim an issuer whose log contains no anchor for it — a credential no verifier
-//! can ever resolve. Here that is [`ClientError::CredentialIssuerMismatch`], refused before
-//! anything is signed.
+//! The caller builds the credential with `CredentialBuilder` and hands it over, which lets this
+//! module **check that the credential's issuer is the identifier being used to anchor it.** A
+//! credential claiming an issuer whose log contains no anchor for it is one no verifier can ever
+//! resolve, so it is [`ClientError::CredentialIssuerMismatch`], refused before anything is signed.
 //!
 //! # A revocation is an input, not a lookup
 //!
-//! Upstream `revoke` reads the credential back from the agent to learn the registry it commits to
-//! and the prior digest it supersedes, so a revocation cannot be built offline and both values are
-//! the server's rather than the caller's. The revocation builder already made all three ordinary
-//! inputs defaulting to the reference's, so [`Credentials::revoke`] takes the built event and looks
-//! up nothing. A caller who wants the reference's arrangement composes it from
-//! [`Credentials::state`].
+//! [`Credentials::revoke`] takes the built event and looks up nothing: the registry a revocation
+//! commits to and the prior digest it supersedes are ordinary inputs of the revocation builder. A
+//! caller who wants them from the agent reads [`Credentials::state`].
 //!
 //! # Every path component is encoded
 //!
-//! Five of the six methods interpolate their arguments raw upstream — seven dynamic values in all —
-//! so a SAID holding `/`, `?`, or `#` addresses a different resource, and request signing covers
-//! `@path`, so it also changes what the signature commits to. Here a SAID and a registry identifier
-//! are validated types before they are path components, and [`ResourcePath`] encodes an alias
-//! exactly once. See `fixtures/client-credentials/`.
+//! A SAID and a registry identifier are validated types before they are path components, and
+//! [`ResourcePath`] encodes an alias exactly once. See `fixtures/client-credentials/`.
 
 use keri_acdc::credential::{Credential, RegistryIdentifier};
 use keri_protocol::said::Said;
@@ -169,9 +159,8 @@ impl CredentialFilter {
 
 /// A submitted issuance: the credential, both events, the signatures, and the agent's answer.
 ///
-/// This is the reference's `IssueCredentialResult`, whose `op` is `await res.json()` performed once
-/// at construction. Here the body is owned bytes, so [`Self::operation`] can be read as often as a
-/// caller likes.
+/// This is the reference's `IssueCredentialResult`. The body is owned bytes, so [`Self::operation`]
+/// can be read as often as a caller likes.
 ///
 /// Not `Clone`: it owns the anchoring signatures, and signing material is deliberately
 /// non-cloneable.
@@ -282,14 +271,12 @@ impl<'client> Credentials<'client> {
 
     /// Reads one credential record by its SAID.
     ///
-    /// The answer is decoded rather than cast, as the config and schema families decided: a record
-    /// missing any of the eleven fields the schema declares is a typed failure rather than
-    /// something a caller reads as a credential. The reference's own `mockCredential` is missing
-    /// seven of them and is handed over regardless.
+    /// The answer is decoded: a record missing any of the eleven fields the schema declares is a
+    /// typed failure rather than something a caller reads as a credential.
     ///
-    /// Nothing here checks that the credential came back under the SAID that was asked for; the
-    /// reference does not either. A caller who needs that guarantee should compare, or verify the
-    /// digest, which is `keri-protocol::said`'s job.
+    /// Nothing here checks that the credential came back under the SAID that was asked for. A
+    /// caller who needs that guarantee should compare, or verify the digest, which is
+    /// `keri-protocol::said`'s job.
     ///
     /// # Errors
     ///
@@ -307,13 +294,10 @@ impl<'client> Credentials<'client> {
 
     /// Reads one credential as a CESR stream: the ACDC with its attachments, as text.
     ///
-    /// This is the reference's `get(said, true)`. It is a separate method rather than a flag,
-    /// because the two answers are unrelated types — upstream one method with a boolean second
-    /// parameter and four overload signatures returns either a document or a string.
+    /// This is the reference's `get(said, true)`, as a separate method because the two answers are
+    /// unrelated types.
     ///
-    /// A body that is not valid UTF-8 is a typed failure here, where the reference's `res.text()`
-    /// substitutes replacement characters into the stream and hands back something that still
-    /// parses but says something else.
+    /// A body that is not valid UTF-8 is a typed failure.
     ///
     /// # Errors
     ///
@@ -331,10 +315,8 @@ impl<'client> Credentials<'client> {
 
     /// Deletes one credential from the agent's store.
     ///
-    /// The request carries **no body**: the reference calls its own `fetch` with three arguments,
-    /// so `JSON.stringify(undefined)` leaves the request empty where every other write in the file
-    /// carries a document. This does not revoke the credential — [`Self::revoke`] does — it only
-    /// removes the agent's copy.
+    /// The request carries **no body**, which is what the reference sends. This does not revoke the
+    /// credential — [`Self::revoke`] does — it only removes the agent's copy.
     ///
     /// # Errors
     ///
@@ -350,7 +332,7 @@ impl<'client> Credentials<'client> {
     ///
     /// The status is what says whether a credential is in force; the credential document itself
     /// says nothing about it. This is also where a caller finds the digest a revocation must
-    /// supersede, which is the value the reference looks up inside `revoke`.
+    /// supersede.
     ///
     /// # Errors
     ///
@@ -371,8 +353,7 @@ impl<'client> Credentials<'client> {
     /// The identifier is read first, exactly as the reference reads it, because the anchor chains
     /// on the state's sequence number and prior digest. Two checks then run **before anything is
     /// derived**: the identifier must be able to carry an interaction event, and the credential's
-    /// issuer must be that identifier. Neither exists upstream in this order — the establishment
-    /// check does but the issuer check does not exist at all.
+    /// issuer must be that identifier.
     ///
     /// # Errors
     ///
@@ -393,8 +374,7 @@ impl<'client> Credentials<'client> {
     ) -> Result<(IssuanceArtifacts, Sad), ClientError> {
         let record = self.client.identifiers().get(identifier).await?;
 
-        // The reference throws here too, but only after the lookup; nothing derives until both of
-        // these hold.
+        // Nothing derives until both of these hold.
         if is_establishment_only(&record.state) {
             return Err(ClientError::EstablishmentOnlyIssuer {
                 identifier: record.common.prefix.clone(),
@@ -449,8 +429,7 @@ impl<'client> Credentials<'client> {
     ///
     /// The revocation event is built by `RevocationEventBuilder`, so the registry it commits to,
     /// the digest it supersedes, and its position in the log are the caller's rather than the
-    /// agent's. The reference reads all three back from the agent inside this call, which is why it
-    /// cannot revoke offline and why it always writes position `'1'`.
+    /// agent's.
     ///
     /// # Errors
     ///
@@ -612,8 +591,6 @@ mod tests {
 
     #[test]
     fn a_value_that_would_reshape_a_path_is_not_a_said() {
-        // The reference interpolates its argument raw, so each of these addresses a different
-        // resource — and changes the path request signing covers.
         for hostile in [
             "E/../identifiers?x=1#y",
             "c/d",
@@ -635,7 +612,7 @@ mod tests {
             .segment(&said.qb64()?)
             .build()?;
         assert_eq!(path.as_str(), format!("/registries/{REGISTRY}/{CREDENTIAL}"));
-        // Three segments, where the reference's `state('a/b','c/d')` sends five.
+        // Three segments after the root.
         assert_eq!(path.path().split('/').count(), 4);
         assert!(RegistryIdentifier::from_qb64("a/b").is_err());
         Ok(())
@@ -654,8 +631,6 @@ mod tests {
 
     #[test]
     fn a_credential_record_missing_a_required_field_is_refused() {
-        // The reference casts `res.json()` to `Credential` and hands it over, which is why its own
-        // `mockCredential` — missing seven of the eleven fields — reads as a credential there.
         for wrong in [
             r#"{"sad":{},"pre":"E","sadsigers":[],"sadcigars":[],"chains":[],"status":{}}"#,
             "[]",
@@ -671,8 +646,7 @@ mod tests {
 
     #[test]
     fn the_two_reads_declare_different_representations() {
-        // One upstream method with a boolean parameter returns either a document or a string; the
-        // header is the only thing that differs on the wire.
+        // The header is the only thing that differs on the wire.
         assert_eq!(MediaType::json().essence(), "application/json");
         assert_eq!(MediaType::json_cesr().essence(), "application/json+cesr");
     }

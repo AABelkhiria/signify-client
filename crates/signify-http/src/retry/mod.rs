@@ -1,16 +1,10 @@
 //! Retrying a request: how long to wait, when to stop, and who gets told.
 //!
-//! The pinned reference has no retry module. The delay formula appears twice — in the production
-//! `Operations.wait` of `app/coring.ts` and in `test-integration/utils/retry.ts` — and nothing else
-//! in the tree retries anything. `fixtures/http-retry/v1.json` records the first by *executing* it
-//! with the global timer replaced, and the second from the reference's own syntax tree; the
-//! schedule here reproduces both exactly under [`Jitter::None`].
-//!
-//! What the reference lacks, and this adds, is every bound: `Operations.wait` is a `while (true)`
-//! with no deadline and no attempt cap, its abort signal is checked only *after* a sleep of up to
-//! ten seconds, there is no jitter, `Retry-After` is ignored — the header appears nowhere in the
-//! pinned tree — and the integration helper retries whatever its callback threw, including a
-//! `POST` that has already created something.
+//! The delay formula is the pinned reference's, which appears twice — in the production
+//! `Operations.wait` of `app/coring.ts` and in `test-integration/utils/retry.ts`.
+//! `fixtures/http-retry/v1.json` records the first by *executing* it with the global timer
+//! replaced, and the second from the reference's own syntax tree; the schedule here reproduces
+//! both exactly under [`Jitter::None`].
 //!
 //! # Layering: signing must happen *inside* the retry loop
 //!
@@ -147,8 +141,7 @@ impl RetryObserver for IgnoreRetries {}
 /// decided: this retries a `503` and then hands back whatever the last attempt produced. Turning a
 /// status into a typed failure remains [`ResourceResponse`](crate::response::ResourceResponse)'s.
 ///
-/// Cancellation is dropping the returned future, which stops inside the wait — the thing the
-/// reference cannot do, because it checks its abort signal only after waking.
+/// Cancellation is dropping the returned future, which stops inside the wait.
 #[derive(Clone, Debug)]
 pub struct RetryingTransport {
     inner: Arc<dyn Transport>,
@@ -553,7 +546,7 @@ mod tests {
 
         let _ = block_on(transport.execute(request(Method::Get)?));
         // 50 + 100 + 200 + 400 = 750; the next wait of 800 ms would pass one second, so it never
-        // happens. The reference would have slept into and past its own timeout.
+        // happens.
         assert_eq!(
             clock.recorded_sleeps(),
             [

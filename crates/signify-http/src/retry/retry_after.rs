@@ -1,11 +1,5 @@
 //! The `Retry-After` header: server guidance about when to come back.
 //!
-//! **The pinned reference has none of this.** All 117 TypeScript files under `src`, `test`, and
-//! `test-integration` were searched for the header in every spelling and for the `429` and `503`
-//! statuses that usually carry it; every count is zero, and that scan is recorded in
-//! `fixtures/http-retry/v1.json` so the absence is evidence rather than a claim. A server asking to
-//! be left alone for thirty seconds is retried on the client's own schedule regardless.
-//!
 //! Retry delay must honor server guidance when valid, so this exists and is governed by RFC 9110
 //! §10.2.3 alone.
 //!

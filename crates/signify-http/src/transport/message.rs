@@ -449,7 +449,7 @@ mod tests {
         let names: Vec<&str> = request.headers().iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, ["Range", "Content-Type"]);
 
-        // A repeated name is refused at build, where the reference joins the values with a comma.
+        // A repeated name is refused at build.
         let duplicate = Request::builder(Method::Get, url()?)
             .header(first.clone(), first_value.clone())
             .header(first, first_value)

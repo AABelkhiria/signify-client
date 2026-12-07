@@ -1,23 +1,13 @@
 //! Classifying an exchange message by its route, and checking that it carries what the route says.
 //!
-//! The pinned `src/keri/app/exchanging.ts` declares thirteen resource variants, thirteen `is*`
-//! guards, and thirteen `assert*` assertions over them. Every one of the twenty-six is a single
-//! route comparison — `msg.exn.r === ROUTE` — and the variant it narrows to is a **compile-time
-//! claim about a run-time value that nothing looks at**.
+//! This covers the thirteen resource variants, `is*` guards, and `assert*` assertions of the pinned
+//! `src/keri/app/exchanging.ts`. In [`ClassifiedExchange`] the route selects a shape and the shape
+//! is decoded, so a route and a payload that disagree are a typed refusal rather than a wrong type.
 //!
-//! So `assertMultisigIcp` accepts a message on `/multisig/icp` carrying no `icp` block at all,
-//! returns it typed as though it did, and the caller's `exn.e.icp` is `undefined` while the
-//! compiler insists it is an inception. The fixture records exactly that, executed.
+//! # One enum and two `TryFrom` impls
 //!
-//! [`ClassifiedExchange`] makes the claim a check: the route selects a shape and the shape is
-//! decoded, so a route and a payload that disagree are a typed refusal rather than a wrong type.
-//!
-//! # What replaces twenty-six functions
-//!
-//! One enum and two `TryFrom` impls. A guard is `matches!`; an assertion is `?`. Nothing here is
-//! generated per route, so a route and its payload cannot drift apart the way two hand-written
-//! functions can — and the thirteen guards, **none of which has a caller anywhere in the pinned
-//! tree**, need no equivalent at all.
+//! A guard is `matches!`; an assertion is `?`. Nothing here is generated per route, so a route and
+//! its payload cannot drift apart.
 //!
 //! # An unnamed route is a message, not a mistake
 //!
@@ -52,13 +42,10 @@ pub const USAGE_LABEL: &str = "usage";
 
 /// The `a` block a multisig proposal carries.
 ///
-/// The reference declares a different `a` shape per route, but the differences are only which
-/// fields are present: `gid` on all eight, `smids` and `rmids` on the three that name members, and
-/// `usage` on the registry proposal. One value with the route deciding what is required is the same
-/// thing said once.
+/// Which fields are present depends on the route: `gid` on all eight, `smids` and `rmids` on the
+/// three that name members, and `usage` on the registry proposal.
 ///
-/// **The generated schema names none of these labels** — `gid`, `smids`, and `rmids` appear zero
-/// times in it — so the shape comes from the reference's hand-written types, checked against what
+/// The shape comes from the reference's hand-written types, checked against what
 /// `test-integration/multisig.test.ts` actually sends.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GroupAttributes {
@@ -102,8 +89,7 @@ impl GroupAttributes {
 
         let signing_members = prefixes(route, fields, SIGNING_MEMBERS_LABEL)?;
         if route.names_members() && signing_members.is_none() {
-            // The reference declares `smids` required on exactly these three routes and never
-            // checks; a caller there reads `undefined` as a list.
+            // `smids` is required on exactly these three routes.
             return Err(ClientError::MissingGroupAttribute {
                 route: route.as_str(),
                 label: SIGNING_MEMBERS_LABEL,
@@ -175,8 +161,7 @@ pub struct MultisigProposal {
 
 /// What an IPEX step embeds.
 ///
-/// The reference declares these shapes by hand in `exchanging.ts`; **the generated schema models
-/// none of them**, because its `ExnEmbeds` union is the multisig one.
+/// The shapes are the ones the reference declares by hand in `exchanging.ts`.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum IpexPayload {
@@ -212,8 +197,8 @@ pub struct IpexStep {
 
 /// An exchange message, classified by its route.
 ///
-/// This replaces the reference's thirteen `is*` guards and thirteen `assert*` assertions: a guard
-/// is `matches!` on this enum, and an assertion is the `?` on the [`TryFrom`] that produced it.
+/// The counterpart of the reference's `is*` guards and `assert*` assertions: a guard is `matches!`
+/// on this enum, and an assertion is the `?` on the [`TryFrom`] that produced it.
 ///
 /// ```
 /// use signify_client::endpoint::exchanges::{ClassifiedExchange, MultisigRoute};
@@ -260,8 +245,8 @@ impl ClassifiedExchange {
 
     /// Returns the multisig proposal this message is, if it is one.
     ///
-    /// This is the whole of what the reference's `isMultisig*` guards offer, for all eight routes
-    /// at once — combine it with a `==` on [`MultisigProposal::route`] for one.
+    /// The counterpart of the reference's `isMultisig*` guards, for all eight routes at once —
+    /// combine it with a `==` on [`MultisigProposal::route`] for one.
     #[must_use]
     pub fn as_multisig(&self) -> Option<&MultisigProposal> {
         match self {
@@ -329,9 +314,7 @@ impl TryFrom<&MultisigExchangeResource> for ClassifiedExchange {
 
     /// The group form classifies identically to the plain one.
     ///
-    /// Upstream this needs a second overload per function and eight extra `*Group` variants, and
-    /// the five IPEX assertions have none — so `assertIpexGrant` on a group request returns an
-    /// unnarrowed value. Here the wrapper differs and the message inside it does not.
+    /// The wrapper differs and the message inside it does not.
     fn try_from(resource: &MultisigExchangeResource) -> Result<Self, Self::Error> {
         Self::classify(&resource.exn)
     }
@@ -505,8 +488,6 @@ mod tests {
 
     #[test]
     fn a_route_that_promises_an_embed_it_does_not_carry_is_refused() -> Result<(), Box<dyn Error>> {
-        // The reference's `assertMultisigIcp` accepts exactly this and hands the caller a value
-        // whose `exn.e.icp` is `undefined` while typed as an inception.
         let outcome = ClassifiedExchange::classify(&message("/multisig/icp", &group_block(), "{}")?);
         assert!(
             matches!(
@@ -573,8 +554,8 @@ mod tests {
 
     #[test]
     fn an_exchange_step_may_name_its_members_but_need_not() -> Result<(), Box<dyn Error>> {
-        // The reference writes `{ gid }` on `/multisig/exn`; this port writes the member lists
-        // too. Both are read, and a malformed list is refused rather than read as absent.
+        // A proposal carrying `{ gid }` alone and one carrying the member lists are both read, and
+        // a malformed list is refused rather than read as absent.
         let exn = r#"{"v":"KERI10JSON000_","t":"exn","d":"EEXN","i":"EGRP","rp":"EPEER","p":"","dt":"2023-11-14T22:13:20.123000+00:00","r":"/ipex/grant","q":{},"a":{"m":""},"e":{}}"#;
         let embeds = format!(r#"{{"d":"E","exn":{exn}}}"#);
 
@@ -718,7 +699,7 @@ mod tests {
 
     #[test]
     fn a_guard_is_a_match_rather_than_a_function() -> Result<(), Box<dyn Error>> {
-        // The whole of what thirteen `is*` functions offer, none of which the pinned tree calls.
+        // A guard is `matches!` on the classified value.
         let embeds = format!(r#"{{"d":"EEMB","icp":{INCEPTION}}}"#);
         let classified = ClassifiedExchange::classify(&message("/multisig/icp", &group_block(), &embeds)?)?;
         assert!(matches!(

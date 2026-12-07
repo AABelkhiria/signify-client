@@ -9,17 +9,12 @@
 //!
 //! # Backers are a choice, not a flag beside a list
 //!
-//! Upstream, `noBackers` defaults to `true` while `baks` and `toad` are accepted alongside it — so
-//! a caller who names backers without also clearing the flag gets a registry configured to have
-//! none, and the backers they supplied are written into an event that declares it cannot use them.
-//! Here [`RegistryBacking`] makes naming backers *be* the choice, so the two cannot disagree.
+//! [`RegistryBacking`] makes naming backers *be* the choice, so a flag and a list cannot disagree.
 //!
 //! # An establishment-only issuer is refused before anything is built
 //!
-//! The reference pushes the `EO` trait into the registry configuration, builds the whole registry
-//! inception from it, and *then* throws `establishment only not implemented` — after the identifier
-//! lookup has already gone out. Here it is a typed refusal checked first, which is what the
-//! issuance artifacts decided for an establishment-only issuer. See `fixtures/client-registries/`.
+//! It is a typed refusal, checked before any event is built, which is what the issuance artifacts
+//! decided for an establishment-only issuer. See `fixtures/client-registries/`.
 
 use keri_protocol::event::ConfigurationTrait;
 use keri_protocol::registry::RegistryInceptionBuilder;
@@ -43,9 +38,7 @@ pub const NO_BACKERS_TRAIT: &str = "NB";
 
 /// Who witnesses a registry's transaction events.
 ///
-/// The reference carries this as a `noBackers` flag with a `baks` list and a `toad` beside it, all
-/// three independently settable — so the flag can say one thing and the list another. Naming
-/// backers is the choice here, which makes that disagreement unrepresentable.
+/// Naming backers is the choice, so a flag and a list cannot disagree.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RegistryBacking {
     /// No backers: the registry declares the `NB` trait and its events stand on the issuer's KEL
@@ -53,8 +46,8 @@ pub enum RegistryBacking {
     None,
     /// Backed by the named witnesses, with the threshold that must receipt each event.
     Backers {
-        /// The backer identifiers, carried as text because the reference validates none of them —
-        /// the registry builder's own vector commits the string `'a backer'`.
+        /// The backer identifiers, carried as text: the registry builder's own vector commits the
+        /// string `'a backer'`.
         backers: Vec<String>,
         /// How many must receipt; the reference's `toad`.
         threshold: u32,
@@ -117,10 +110,8 @@ impl CreateRegistryRequest {
 
 /// A created registry: both events, the signatures over the anchoring one, and the agent's answer.
 ///
-/// This is the reference's `RegistryResult`, with one difference that matters. Upstream it holds
-/// the fetch **promise** rather than its response, so `create` resolves before the `POST` does and
-/// a rejected `POST` is invisible unless the caller awaits `op()`. Here the submission is awaited,
-/// so a failure is a failure at the call site — and the artifacts are still available beside it.
+/// This is the reference's `RegistryResult`. The submission is awaited, so a failure is a failure
+/// at the call site — and the artifacts are still available beside it.
 ///
 /// Not `Clone`: it owns the signatures, and signing material is deliberately non-cloneable.
 #[derive(Debug)]
@@ -194,11 +185,8 @@ impl<'client> Registries<'client> {
 
     /// Creates a registry: builds its inception, anchors it in the issuer's log, and submits both.
     ///
-    /// Three requests' worth of work upstream becomes two here — the identifier lookup and the
-    /// submission — because the issuer's keeper is resolved once and reused, where the reference
-    /// resolves it in `create` to sign and again in `createFromEvents` to write its parameters.
-    /// For a salty identifier that is one Argon2 derivation rather than two, and it changes no
-    /// byte.
+    /// Two requests go out — the identifier lookup and the submission — and the issuer's keeper is
+    /// resolved once, so a salty identifier costs one Argon2 derivation.
     ///
     /// # Errors
     ///
@@ -219,8 +207,7 @@ impl<'client> Registries<'client> {
     ) -> Result<(RegistryArtifacts, Sad), ClientError> {
         let record = self.client.identifiers().get(&request.identifier).await?;
 
-        // The reference builds the whole registry inception and only then throws. Nothing is
-        // derived here until this holds.
+        // Nothing is derived here until this holds.
         if record.state.configuration.iter().any(|trait_| trait_ == "EO") {
             return Err(ClientError::EstablishmentOnlyIssuer {
                 identifier: record.common.prefix.clone(),
@@ -331,8 +318,6 @@ mod tests {
 
     #[test]
     fn both_paths_encode_every_name_they_carry() -> Result<(), Box<dyn Error>> {
-        // The reference concatenates all four dynamic values raw, so `list('a/b')` addresses
-        // `/identifiers/a/b/registries` and a rename addresses two extra segments.
         assert_eq!(
             Registries::collection_path("a/b")?.as_str(),
             "/identifiers/a%2Fb/registries"
@@ -374,8 +359,6 @@ mod tests {
 
     #[test]
     fn naming_backers_is_the_choice_rather_than_a_flag_beside_them() -> Result<(), Box<dyn Error>> {
-        // Upstream these are three independent arguments, so `{baks: [...]}` without
-        // `noBackers: false` writes backers into a registry declaring it has none.
         let request = CreateRegistryRequest::new("issuer", "backed").with_backing(RegistryBacking::Backers {
             backers: vec!["BAK0".to_owned(), "BAK1".to_owned()],
             threshold: 2,

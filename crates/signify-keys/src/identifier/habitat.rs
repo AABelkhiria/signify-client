@@ -15,10 +15,9 @@
 //!
 //! # Derivation cost
 //!
-//! The reference hardcodes the production Argon2 profile (`temp: false`), which costs 64 MiB of
-//! memory per derived key at the low tier. That is the right default for a deployed client and the
-//! wrong one for a test suite, so [`HaberyBuilder::derivation_cost`] accepts a [`DerivationCost`],
-//! defaulting to production.
+//! The production Argon2 profile costs 64 MiB of memory per derived key at the low tier. That is
+//! the right default for a deployed client and the wrong one for a test suite, so
+//! [`HaberyBuilder::derivation_cost`] accepts a [`DerivationCost`], defaulting to production.
 
 use keri_cesr::crypto::digest::DigestAlgorithm;
 use keri_cesr::crypto::salt::{Salt, SecurityTier};
@@ -72,14 +71,13 @@ impl Habitat {
 
 /// What to create when making a habitat.
 ///
-/// This is the reference's `MakeHabArgs`, with its silent overrides made explicit: a
+/// This is the reference's `MakeHabArgs`: a
 /// [`KeyTransferability::NonTransferable`] habitat commits to no next keys, carries a zero
 /// next-key threshold, and derives a basic non-transferable prefix, and a request that explicitly
-/// contradicts any of that is refused rather than silently rewritten.
+/// contradicts any of that is refused.
 ///
 /// The reference's `estOnly` and `DnD` booleans are the `configuration` list here, which can also
-/// express [`ConfigurationTrait::NoBackers`] — a trait the reference's `incept` accepts but its
-/// `makeHab` cannot set.
+/// express [`ConfigurationTrait::NoBackers`].
 #[derive(Clone, Debug)]
 pub struct HabitatRequest {
     /// How many keys sign the inception event; the reference's `icount`. At least one.
@@ -94,9 +92,7 @@ pub struct HabitatRequest {
     /// is explicit and otherwise to a simple majority of the next keys, but never zero.
     ///
     /// The never-zero default is the reference's own formula, and it means a transferable habitat
-    /// with zero next keys is refused unless this is an explicit zero: the reference instead emits
-    /// an event whose next-key threshold no key can ever satisfy, recorded in the `keri-habery`
-    /// fixture.
+    /// with zero next keys is refused unless this is an explicit zero.
     pub next_threshold: Option<SigningThreshold>,
     /// Whether the identifier may rotate; the reference's `transferable` boolean.
     pub transferability: KeyTransferability,
@@ -138,16 +134,9 @@ impl Default for HabitatRequest {
 
 /// Creates a [`Habery`].
 ///
-/// The three build methods are the three ways the reference's constructor can resolve its secret
-/// material, made explicit so the impossible combinations cannot be written: the reference accepts
-/// a passcode *and* a seed and silently ignores the passcode — without even checking its length —
-/// and accepts an `aeid` that may or may not belong to the seed. Here a passcode is consumed by
-/// [`Self::build_with_passcode`], a seed goes to [`Self::build_encrypted`], and the encryption
-/// identifier is always the seed's own public key.
-///
-/// The reference's `HaberyArgs` also declares a `tier` argument its constructor never reads; it is
-/// pinned as a quirk in the `keri-habery` fixture and has no equivalent here — a salt already
-/// knows its tier.
+/// The three build methods are the three ways the secret material can be resolved: a passcode is
+/// consumed by [`Self::build_with_passcode`], a seed goes to [`Self::build_encrypted`], and the
+/// encryption identifier is always the seed's own public key.
 #[derive(Debug)]
 pub struct HaberyBuilder {
     name: String,
@@ -175,8 +164,8 @@ impl HaberyBuilder {
 
     /// Sets how much key derivation costs.
     ///
-    /// The reference hardcodes the production profile; [`DerivationCost::Ephemeral`] exists for
-    /// tests and throwaway identifiers that cannot afford 64 MiB of Argon2 per key.
+    /// [`DerivationCost::Ephemeral`] exists for tests and throwaway identifiers that cannot afford
+    /// 64 MiB of Argon2 per key.
     #[must_use]
     pub const fn derivation_cost(mut self, cost: DerivationCost) -> Self {
         self.cost = cost;
@@ -198,8 +187,8 @@ impl HaberyBuilder {
 
     /// Builds a registry whose private keys are sealed to `seed`'s public key.
     ///
-    /// This is the reference's `seed`/`aeid` pair collapsed into one value: the encryption
-    /// identifier is always the seed's own public key, so a mismatched pair cannot be written.
+    /// The encryption identifier is always the seed's own public key, so a mismatched pair cannot
+    /// be written.
     ///
     /// # Errors
     ///
@@ -333,8 +322,7 @@ impl Habery {
     ///
     /// The keys come from the registry's manager, derived under the registry's name as stem, and
     /// the returned habitat holds the complete serialized inception event. The manager files the
-    /// created identifier under its first public key, exactly as the reference leaves it —
-    /// `makeHab` never moves it to the event-derived prefix.
+    /// created identifier under its first public key, as the reference does.
     ///
     /// # A named salty registry holds one habitat per transferability
     ///
@@ -353,12 +341,11 @@ impl Habery {
     ///
     /// # Errors
     ///
-    /// Returns [`IdentifierError::DuplicateHabitat`] when the name is taken — the reference
-    /// silently overwrites instead, recorded in the `keri-habery` fixture — the
+    /// Returns [`IdentifierError::DuplicateHabitat`] when the name is taken, the
     /// [`IdentifierError::NonTransferableNextKeys`],
     /// [`IdentifierError::NonTransferableNextThreshold`],
     /// [`IdentifierError::NonTransferableDerivation`], and
-    /// [`IdentifierError::NonTransferableContent`] conflicts the reference silently rewrites,
+    /// [`IdentifierError::NonTransferableContent`] conflicts,
     /// [`IdentifierError::BasicDerivationNeedsOneKey`] for a basic prefix over several keys,
     /// threshold and witness failures from the same checks the inception builder runs, and layered
     /// [`IdentifierError::Manager`] and [`IdentifierError::Event`] failures.
@@ -386,7 +373,7 @@ impl Habery {
                 request.derivation.unwrap_or(PrefixDerivation::Blake3_256),
             ),
             KeyTransferability::NonTransferable => {
-                // The reference silently rewrites all three; an explicit contradiction is refused.
+                // An explicit contradiction is refused.
                 if let Some(requested) = request.next_keys
                     && requested != 0
                 {
@@ -757,9 +744,8 @@ mod tests {
     fn zero_next_keys_need_an_explicit_zero_threshold() -> Result<(), Box<dyn Error>> {
         let mut habery = ephemeral("signify")?;
 
-        // The reference's default formula never yields zero, so it derives a threshold of one over
-        // zero digests and emits an event no rotation can ever satisfy; Rust refuses instead. See
-        // the `keri-habery` fixture.
+        // The default formula never yields zero, and a threshold of one over zero digests is an
+        // event no rotation can ever satisfy, so it is refused.
         assert!(matches!(
             habery.make_habitat(
                 "refused",
@@ -879,7 +865,7 @@ mod tests {
             Habery::builder("signify").build(),
             Err(IdentifierError::Manager { .. })
         ));
-        // The reference's own passcode length check, plus the alphabet check it lacks.
+        // The passcode length check, plus the alphabet check.
         assert!(matches!(
             Habery::builder("signify").build_with_passcode("too-short"),
             Err(IdentifierError::Manager { .. })

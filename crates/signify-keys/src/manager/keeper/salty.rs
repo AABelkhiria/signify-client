@@ -23,8 +23,8 @@ pub const DEFAULT_STEM: &str = "signify:aid";
 /// Where a salty keeper's own salt comes from.
 ///
 /// The keeper's salt is not the controller's passcode salt: that one only derives the key its salt
-/// is sealed to. This enum replaces the reference's three-branch `if` over a `bran` argument, an
-/// `sxlt` argument, and neither.
+/// is sealed to. The variants are the reference's `bran` argument, its `sxlt` argument, and
+/// neither.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum SaltySource {

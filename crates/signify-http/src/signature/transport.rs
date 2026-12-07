@@ -30,13 +30,9 @@
 //! response a transport failure, and the retry policy would then have to special-case it out of
 //! the retry classifier — a signature that does not verify is not worth asking for again.
 //!
-//! # What the reference does not do
+//! # Freshness
 //!
-//! **It never checks freshness.** `Authenticater.verify` reads `created` only to rebuild the
-//! signature base, `Authenticater.sign` never supplies the `expires` the grammar would carry, and
-//! verification reads no clock at all — all three machine-checked in
-//! `fixtures/http-auth/v1.json`. A captured response therefore authenticates forever. [`Freshness`]
-//! is applied by default here; [`Freshness::Ignore`] reproduces the reference.
+//! [`Freshness`] is applied by default, so a captured response does not authenticate forever.
 
 use core::fmt;
 use std::error::Error;
@@ -69,9 +65,7 @@ pub fn signed_target(request: &Request) -> Result<RequestTarget, SignatureInputE
 
 /// A [`Transport`] that stamps and signs each request before passing it on.
 ///
-/// Every attempt gets its own timestamp and its own signature, taken from **one** clock reading —
-/// where the reference reads the clock twice, once for the header and once for the `created`
-/// parameter, so its two values can disagree.
+/// Every attempt gets its own timestamp and its own signature, taken from **one** clock reading.
 ///
 /// ```
 /// use std::sync::Arc;
@@ -382,16 +376,10 @@ impl From<TransportError> for SigningError {
 }
 
 /// Stable response-authentication failures.
-///
-/// The reference collapses every one of these into the single message
-/// `response verification failed`, or into `message from a different remote agent`.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum ResponseAuthenticationError {
     /// The response carries no `Signify-Resource` header.
-    ///
-    /// The reference compares the header against the agent prefix with `===`, so an absent header
-    /// compares against `null` and is indistinguishable from a genuine mismatch.
     MissingResource,
     /// The response names a different resource than the one expected.
     UnexpectedResource {
@@ -555,8 +543,7 @@ mod tests {
         let clock = pinned_clock();
         let (transport, _) = signing_transport(Arc::clone(&clock))?;
         let once = transport.sign_request(&request(Method::Get)?)?;
-        // The reference appends, producing two comma-joined values; `Headers` refuses the
-        // duplicate instead.
+        // `Headers` refuses the duplicate.
         assert!(matches!(
             transport.sign_request(&once),
             Err(SigningError::Authentication { .. })
@@ -595,7 +582,7 @@ mod tests {
         );
         let target = RequestTarget::new("GET", "/identifiers")?;
 
-        // No resource header at all: the reference compares against `null` and cannot tell.
+        // No resource header at all.
         assert!(matches!(
             authenticator.authenticate(&target, &Headers::new()),
             Err(ResponseAuthenticationError::MissingResource)
@@ -651,7 +638,7 @@ mod tests {
             })
         ));
 
-        // With the reference's own policy it is accepted, forever.
+        // With freshness ignored it is accepted, forever.
         let permissive = ResponseAuthenticator::new(
             ResponseVerifier::new(key),
             HeaderValue::new(RESOURCE)?,

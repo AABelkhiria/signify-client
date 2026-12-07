@@ -2,16 +2,14 @@
 //!
 //! # Why this is a struct and not a trait
 //!
-//! The reference declares a `KeyStore` interface with fifteen methods and exactly one
-//! implementation, an in-memory `Keeper`. A public trait should not be introduced ahead of a second
-//! implementation, and storage need only be *injected* rather than ambient — which
+//! A public trait should not be introduced ahead of a second implementation, and storage need only
+//! be *injected* rather than ambient — which
 //! [`KeyManager::restore`](super::KeyManager::restore) does by taking a store the caller assembled.
 //!
 //! # What is stored, and what is not
 //!
-//! A private key never enters this store in the clear. The reference hands the store a live signer
-//! and an encrypter and lets the store do the sealing; here the manager seals first and the store
-//! only ever holds ciphertext, so nothing but the manager touches key material.
+//! A private key never enters this store in the clear: the manager seals first and the store only
+//! ever holds ciphertext, so nothing but the manager touches key material.
 //!
 //! Under the salty algorithm without encryption there are no stored keys at all: the store keeps
 //! the derivation path instead, and the key is derived again when it is needed.
@@ -66,8 +64,7 @@ pub struct PrefixParameters {
 
 /// One ordered set of public keys, and where it sits in the identifier's sequence.
 ///
-/// This is the reference's `PubLot`, minus its `dt` field: that timestamp is written three times
-/// and read nowhere, and a protocol crate does not read the clock. See the `keri-manager` fixture.
+/// This is the reference's `PubLot`.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PublicKeyLot {
     /// Qualified public keys, in signing order.
@@ -101,8 +98,8 @@ pub struct PrefixSituation {
 
 /// Everything needed to derive one key again, for an identifier held without encryption.
 ///
-/// This is the reference's `PubPath`. It carries no derivation code, because this port derives
-/// Ed25519 only, and one profile rather than a tier and a `temp` flag.
+/// This is the reference's `PubPath`. It carries one profile and no derivation code, because only
+/// Ed25519 is derived.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StoredPath {
     /// The path itself.

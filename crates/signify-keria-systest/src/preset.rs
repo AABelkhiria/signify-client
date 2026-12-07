@@ -1,11 +1,11 @@
 //! Which deployment a system test runs against.
 //!
 //! The reference has the same idea in `test-integration/utils/resolve-env.ts`: a `local` preset and
-//! a `docker` one. This mirrors it, with two deliberate differences.
+//! a `docker` one. This mirrors it.
 //!
-//! **There is no default.** The reference falls back to `docker` when `TEST_ENVIRONMENT` is unset,
-//! and an unset variable that silently means something is how a run ends up describing a deployment
-//! it was not talking to. Here the variable is required, and a missing one is an error naming it.
+//! **There is no default.** An unset variable that silently means something is how a run ends up
+//! describing a deployment it was not talking to, so the variable is required, and a missing one
+//! is an error naming it.
 //!
 //! **Every effective value is recorded.** A per-field override makes an unusual deployment
 //! expressible without inventing a third preset, and the manifest carries what the run actually
@@ -15,8 +15,7 @@
 //!
 //! KERIA is `127.0.0.1` in both, which reads like an oversight and is not. The witness and schema
 //! URLs are handed *to KERIA*, which resolves them itself: a KERIA in a container reaches its
-//! neighbours by service name, one on the host reaches them on `localhost`. The reference's own
-//! file does not say so anywhere.
+//! neighbours by service name, one on the host reaches them on `localhost`.
 
 use std::env;
 use std::fmt;
@@ -25,9 +24,6 @@ use std::fmt;
 pub const PRESET_VARIABLE: &str = "SIGNIFY_KERIA_PRESET";
 
 /// The three witnesses the demo configuration serves.
-///
-/// One place, where the reference inlines this triple in nine files despite exporting it from
-/// `resolve-env.ts`.
 pub const WITNESS_PREFIXES: [&str; 3] = [
     "BBilc4-L3tFUnfM_wJr4S4OJanAv_VmF_dJNN6vkf2Ha",
     "BLskRTInXnMxWaGqcpSyMgo0nYbalW99cGZESrz3zapM",
