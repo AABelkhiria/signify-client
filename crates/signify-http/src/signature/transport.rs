@@ -39,87 +39,32 @@
 //! is applied by default here; [`Freshness::Ignore`] reproduces the reference.
 
 use core::fmt;
-use core::time::Duration;
 use std::error::Error;
 use std::sync::Arc;
-use std::time::SystemTime;
+
+use keri_http_auth::server::canonical_path;
+pub use keri_http_auth::server::{Freshness, FreshnessError};
 
 use crate::header::{HeaderName, HeaderValue, Headers};
 use crate::retry::Clock;
 use crate::signature::authentication::{AuthenticationError, RequestSigner, ResponseVerifier};
 use crate::signature::input::{
     RequestTarget, SIGNIFY_RESOURCE_HEADER_NAME, SIGNIFY_TIMESTAMP_HEADER_NAME, SignatureComponent, SignatureInput,
-    default_components,
+    SignatureInputError, default_components,
 };
 use crate::signature::timestamp::{SignifyTimestamp, TimestampError};
 use crate::transport::{Request, Transport, TransportError, TransportFuture};
 
-/// How long either side of now a signature's `created` may sit.
+/// Returns what a request's signature covers, and what the agent's answer is checked against.
 ///
-/// The reference has no such notion: nothing anywhere compares `created` to a clock, so a response
-/// captured today authenticates indefinitely. A window is the smallest thing that closes that, and
-/// it is a window rather than a maximum age because two machines' clocks disagree in both
-/// directions.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-#[non_exhaustive]
-pub enum Freshness {
-    /// Accept any `created`, as the reference does.
-    Ignore,
-    /// Accept a `created` between `past` before now and `future` after it.
-    Window {
-        /// How far behind now a signature may be.
-        past: Duration,
-        /// How far ahead of now a signature may be, which is tolerance for clock skew.
-        future: Duration,
-    },
-}
-
-impl Default for Freshness {
-    /// Five minutes behind, one minute ahead.
-    ///
-    /// Generous in both directions on purpose. KERIA's clock is not this client's, and the cost of
-    /// a window that is too tight is a working deployment that starts refusing its own agent —
-    /// a far worse failure than the replay window being five minutes rather than one.
-    fn default() -> Self {
-        Self::Window {
-            past: Duration::from_mins(5),
-            future: Duration::from_mins(1),
-        }
-    }
-}
-
-impl Freshness {
-    /// Checks one `created` against a moment.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ResponseAuthenticationError::Stale`] when the signature is older than the window
-    /// allows and [`ResponseAuthenticationError::FromTheFuture`] when it is newer.
-    pub fn check(self, created: u64, now: SystemTime) -> Result<(), ResponseAuthenticationError> {
-        let Self::Window { past, future } = self else {
-            return Ok(());
-        };
-        let now_seconds = now
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_err(|_| ResponseAuthenticationError::UnusableClock)?
-            .as_secs();
-
-        if created.saturating_add(past.as_secs()) < now_seconds {
-            return Err(ResponseAuthenticationError::Stale {
-                created,
-                now: now_seconds,
-                allowed: past,
-            });
-        }
-        if created > now_seconds.saturating_add(future.as_secs()) {
-            return Err(ResponseAuthenticationError::FromTheFuture {
-                created,
-                now: now_seconds,
-                allowed: future,
-            });
-        }
-        Ok(())
-    }
+/// The query is left out, and the path is percent-decoded and encoded again, as KERIA reads it, so
+/// `%2F` is signed as `/`.
+///
+/// # Errors
+///
+/// Returns [`SignatureInputError`] when the method or path cannot be signed.
+pub fn signed_target(request: &Request) -> Result<RequestTarget, SignatureInputError> {
+    RequestTarget::new(request.method().as_str(), &canonical_path(request.url().path()))
 }
 
 /// A [`Transport`] that stamps and signs each request before passing it on.
@@ -212,6 +157,8 @@ impl SigningTransport {
 
     /// Stamps and signs one request, returning the request that should actually be sent.
     ///
+    /// The signature covers [`signed_target`], so `%2F` in the path is signed as `/`.
+    ///
     /// Exposed because a caller may need the signed form without sending it — the reference's
     /// `createSignedRequest` builds exactly this and hands it back.
     ///
@@ -233,8 +180,7 @@ impl SigningTransport {
             stamp.to_header_value()?,
         )?;
 
-        // The query is stripped before signing, as upstream: `RequestUrl::path` never carries one.
-        let target = RequestTarget::new(request.method().as_str(), request.url().path())?;
+        let target = signed_target(request)?;
         let input = self.signer.signature_input(self.components.clone(), stamp.created())?;
         self.signer.sign(&input, &target, &headers)?.apply(&mut headers)?;
 
@@ -314,8 +260,7 @@ impl ResponseAuthenticator {
     /// Returns [`ResponseAuthenticationError::MissingResource`] when the response carries no
     /// `Signify-Resource`, [`ResponseAuthenticationError::UnexpectedResource`] when it names a
     /// different one, [`ResponseAuthenticationError::Signature`] when verification fails, and
-    /// [`ResponseAuthenticationError::Stale`] or
-    /// [`ResponseAuthenticationError::FromTheFuture`] when the signature sits outside the window.
+    /// [`ResponseAuthenticationError::Freshness`] when the freshness check fails.
     pub fn authenticate(
         &self,
         target: &RequestTarget,
@@ -338,7 +283,9 @@ impl ResponseAuthenticator {
                 source: Box::new(source),
             })?;
 
-        self.freshness.check(input.created(), self.clock.wall_clock())?;
+        self.freshness
+            .check(input.created(), self.clock.wall_clock())
+            .map_err(|source| ResponseAuthenticationError::Freshness { source })?;
         Ok(input)
     }
 }
@@ -458,26 +405,11 @@ pub enum ResponseAuthenticationError {
         /// Underlying failure.
         source: Box<AuthenticationError>,
     },
-    /// The signature is older than the freshness window allows.
-    Stale {
-        /// The `created` the signature carried, in seconds since the Unix epoch.
-        created: u64,
-        /// Now, in the same units.
-        now: u64,
-        /// How far behind now a signature may be.
-        allowed: Duration,
+    /// The signature's `created` failed the freshness check.
+    Freshness {
+        /// Underlying failure.
+        source: FreshnessError,
     },
-    /// The signature claims a moment further ahead than the window allows.
-    FromTheFuture {
-        /// The `created` the signature carried, in seconds since the Unix epoch.
-        created: u64,
-        /// Now, in the same units.
-        now: u64,
-        /// How far ahead of now a signature may be.
-        allowed: Duration,
-    },
-    /// The clock reads before the Unix epoch, so freshness cannot be judged.
-    UnusableClock,
 }
 
 impl fmt::Display for ResponseAuthenticationError {
@@ -494,15 +426,17 @@ impl fmt::Display for ResponseAuthenticationError {
                 "the response speaks for {actual:?} but {expected:?} was expected"
             ),
             Self::Signature { source } => write!(formatter, "the response signature failed: {source}"),
-            Self::Stale { created, now, allowed } => write!(
-                formatter,
-                "the response signature was created at {created} and now is {now}, more than {allowed:?} ago"
-            ),
-            Self::FromTheFuture { created, now, allowed } => write!(
-                formatter,
-                "the response signature claims {created} but now is {now}, more than {allowed:?} ahead"
-            ),
-            Self::UnusableClock => formatter.write_str("the clock reads before the Unix epoch"),
+            Self::Freshness { source } => match source {
+                FreshnessError::Stale { created, now, allowed } => write!(
+                    formatter,
+                    "the response signature was created at {created} and now is {now}, more than {allowed:?} ago"
+                ),
+                FreshnessError::FromTheFuture { created, now, allowed } => write!(
+                    formatter,
+                    "the response signature was created at {created} but now is {now}, more than {allowed:?} ahead"
+                ),
+                _ => write!(formatter, "the response signature failed the freshness check: {source}"),
+            },
         }
     }
 }
@@ -511,6 +445,7 @@ impl Error for ResponseAuthenticationError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Signature { source } => Some(source),
+            Self::Freshness { source } => Some(source),
             _ => None,
         }
     }
@@ -522,9 +457,12 @@ mod tests {
     use crate::retry::TestClock;
     use crate::test_support::displays_and_sources;
     use crate::transport::{Method, RequestUrl, Response, ScriptedTransport, StatusCode};
+    use core::time::Duration;
     use keri_cesr::crypto::signer::Signer;
-    use keri_cesr::crypto::verifier::KeyTransferability;
+    use keri_cesr::crypto::verifier::{KeyTransferability, VerificationKey};
+    use keri_http_auth::server::{KeyLookup, RequestVerifier};
     use std::error::Error;
+    use std::time::SystemTime;
 
     /// A clock pinned to 2023-11-14T22:13:20.123Z, the instant the fixture uses.
     fn pinned_clock() -> Arc<TestClock> {
@@ -557,6 +495,37 @@ mod tests {
             clock,
         )?;
         Ok((transport, copy))
+    }
+
+    #[test]
+    fn a_path_holding_an_escaped_slash_is_signed_as_the_agent_verifies_it() -> Result<(), Box<dyn Error>> {
+        struct Agent(VerificationKey);
+        impl KeyLookup for Agent {
+            fn first_current_key(&self, _controller: &str) -> Option<VerificationKey> {
+                Some(self.0.clone())
+            }
+        }
+
+        let signer = Signer::generate(KeyTransferability::NonTransferable)?;
+        let key = VerificationKey::from_qb64(&signer.verifier().qb64()?)?;
+        let transport = SigningTransport::new(
+            Arc::new(ScriptedTransport::new()),
+            RequestSigner::new(signer),
+            HeaderValue::new(RESOURCE)?,
+            pinned_clock(),
+        )?;
+        let url = RequestUrl::new("http://localhost:3901/contacts/a%2Fb")?;
+        let sent = transport.sign_request(&Request::builder(Method::Get, url).build()?)?;
+
+        let verifier = RequestVerifier::new(Agent(key));
+        let now = pinned_clock().wall_clock();
+        verifier.verify(&RequestTarget::new("GET", "/contacts/a/b")?, sent.headers(), now)?;
+        assert!(
+            verifier
+                .verify(&RequestTarget::new("GET", "/contacts/a%2Fb")?, sent.headers(), now)
+                .is_err()
+        );
+        Ok(())
     }
 
     #[test]
@@ -645,31 +614,52 @@ mod tests {
     }
 
     #[test]
-    fn freshness_bounds_a_signature_in_both_directions() {
-        let window = Freshness::default();
-        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    fn a_replayed_response_is_refused_where_the_reference_accepts_it() -> Result<(), Box<dyn Error>> {
+        let signing_clock = pinned_clock();
+        let agent = Signer::generate(KeyTransferability::NonTransferable)?;
+        let key = agent.verifier().clone();
+        let verifier = ResponseVerifier::new(key.clone());
+        let agent_signer = RequestSigner::new(agent);
 
-        // Inside the window, at both edges.
-        assert!(window.check(1_700_000_000, now).is_ok());
-        assert!(window.check(1_700_000_000 - 300, now).is_ok());
-        assert!(window.check(1_700_000_000 + 60, now).is_ok());
+        let target = RequestTarget::new("GET", "/identifiers")?;
+        let stamp = SignifyTimestamp::at(signing_clock.wall_clock())?;
+        let mut headers = Headers::new();
+        headers.insert(
+            HeaderName::new(SIGNIFY_RESOURCE_HEADER_NAME)?,
+            HeaderValue::new(RESOURCE)?,
+        )?;
+        headers.insert(
+            HeaderName::new(SIGNIFY_TIMESTAMP_HEADER_NAME)?,
+            stamp.to_header_value()?,
+        )?;
+        let input = agent_signer.signature_input(default_components()?, stamp.created())?;
+        agent_signer.sign(&input, &target, &headers)?.apply(&mut headers)?;
 
-        // One second past either edge.
-        assert!(matches!(
-            window.check(1_700_000_000 - 301, now),
-            Err(ResponseAuthenticationError::Stale { .. })
+        // An hour later the signature still verifies — it is the same bytes — but it is stale.
+        let later = Arc::new(TestClock::with_wall_clock(
+            SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 + 3_600),
         ));
+        let authenticator = ResponseAuthenticator::new(
+            verifier,
+            HeaderValue::new(RESOURCE)?,
+            Arc::clone(&later) as Arc<dyn Clock>,
+        );
         assert!(matches!(
-            window.check(1_700_000_000 + 61, now),
-            Err(ResponseAuthenticationError::FromTheFuture { .. })
+            authenticator.authenticate(&target, &headers),
+            Err(ResponseAuthenticationError::Freshness {
+                source: FreshnessError::Stale { .. }
+            })
         ));
 
-        // The reference's behaviour: a signature from any moment at all is accepted.
-        assert!(Freshness::Ignore.check(0, now).is_ok());
-        assert!(Freshness::Ignore.check(u64::MAX, now).is_ok());
-        // And nothing overflows at the extremes.
-        assert!(window.check(u64::MAX, now).is_err());
-        assert!(window.check(0, now).is_err());
+        // With the reference's own policy it is accepted, forever.
+        let permissive = ResponseAuthenticator::new(
+            ResponseVerifier::new(key),
+            HeaderValue::new(RESOURCE)?,
+            Arc::clone(&later) as Arc<dyn Clock>,
+        )
+        .with_freshness(Freshness::Ignore);
+        assert!(permissive.authenticate(&target, &headers).is_ok());
+        Ok(())
     }
 
     #[test]
@@ -696,30 +686,15 @@ mod tests {
                 true,
             ),
             (
-                ResponseAuthenticationError::Stale {
-                    created: 1_031,
-                    now: 2_047,
-                    allowed: Duration::from_secs(61),
+                ResponseAuthenticationError::Freshness {
+                    source: FreshnessError::UnusableClock,
                 },
-                &["1031", "2047", "61s"],
-                false,
-            ),
-            (
-                ResponseAuthenticationError::FromTheFuture {
-                    created: 2_047,
-                    now: 1_031,
-                    allowed: Duration::from_secs(61),
-                },
-                &["1031", "2047", "61s"],
-                false,
+                &["clock"],
+                true,
             ),
         ];
         for (error, fragments, has_source) in cases {
             displays_and_sources(&error, fragments, has_source);
         }
-        assert_eq!(
-            ResponseAuthenticationError::UnusableClock.to_string(),
-            "the clock reads before the Unix epoch"
-        );
     }
 }

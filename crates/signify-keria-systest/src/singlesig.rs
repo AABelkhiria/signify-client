@@ -353,7 +353,7 @@ pub async fn await_ipex_step(client: &ConnectedClient, route: IpexRoute) -> Resu
 
 /// Waits an IPEX submission out and returns the message's SAID.
 ///
-/// Both submission paths answer with an operation, which wave 2 established against a deployment.
+/// Every IPEX route answers with an operation.
 async fn submitted_said(
     client: &ConnectedClient,
     submitted: &signify_client::endpoint::ipex::SubmittedIpexMessage,

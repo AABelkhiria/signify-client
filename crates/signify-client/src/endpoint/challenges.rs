@@ -227,14 +227,15 @@ impl<'client> Challenges<'client> {
     ///
     /// `alias` names the identifier being challenged — the one that signs and the one the message
     /// is posted under, which upstream are two arguments that need not agree (see
-    /// [`Exchanges`](crate::endpoint::exchanges::Exchanges)). The message goes out on
+    /// [the exchanges module](crate::endpoint::exchanges)). The message goes out on
     /// [`CHALLENGE_RESPONSE_ROUTE`] under [`CHALLENGE_TOPIC`], addressed and delivered to
     /// `recipient` — the challenger, who will then ask their own agent to
     /// [`verify`](Self::verify) it.
     ///
+    /// `Ok` means the agent took the message: wait on [`SentExchange::operation`] if it returns one.
+    ///
     /// The timestamp is a required argument, where the reference reads the system clock: a
-    /// message's `dt` is inside its SAID and inside every signature over it. That is the exchange
-    /// builder's decision, applied again.
+    /// message's `dt` is inside its SAID and inside every signature over it.
     ///
     /// An **empty word list** is refused, as [`Self::verify`] refuses one: it would answer a
     /// challenge nobody issued.

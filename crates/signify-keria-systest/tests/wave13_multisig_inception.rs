@@ -19,8 +19,8 @@ use signify_client::client::ConnectedClient;
 use signify_client::multisig::GroupInceptionRequest;
 use signify_keria_systest::singlesig::create_identifier;
 use signify_keria_systest::{
-    Environment, agent_oobi, await_notification, connect, progress, record, recorder, resolve_oobi, wait_and_delete,
-    witness_prefixes,
+    Environment, agent_oobi, await_notification, connect, progress, record, recorder, resolve_oobi, settle_exchange,
+    wait_and_delete, witness_prefixes,
 };
 
 #[derive(Debug, Serialize)]
@@ -72,7 +72,7 @@ async fn group_round(
             timestamp: signify_keria_systest::now()?,
         })
         .await?;
-    wait_and_delete(member1, &proposed.proposal().operation()?.name).await?;
+    settle_exchange(member1, proposed.proposal()).await?;
 
     let said = await_notification(member2, "/multisig/icp").await?;
     progress(&format!("{group_name}: accepting"));
@@ -80,7 +80,7 @@ async fn group_round(
         .multisig()
         .accept_inception(group_name, "member2", &said, signify_keria_systest::now()?)
         .await?;
-    wait_and_delete(member2, &accepted.proposal().operation()?.name).await?;
+    settle_exchange(member2, accepted.proposal()).await?;
     wait_and_delete(member1, &proposed.creation().operation()?.name).await?;
     wait_and_delete(member2, &accepted.creation().operation()?.name).await?;
 

@@ -22,8 +22,8 @@ use signify_client::multisig::GroupInceptionRequest;
 use signify_keria_systest::group::authorise_agents;
 use signify_keria_systest::singlesig::create_identifier;
 use signify_keria_systest::{
-    Environment, agent_oobi, await_notification, connect, progress, record, recorder, resolve_oobi, wait_and_delete,
-    witness_prefixes,
+    Environment, agent_oobi, await_notification, connect, progress, record, recorder, resolve_oobi, settle_exchange,
+    wait_and_delete, witness_prefixes,
 };
 
 const GROUP_NAME: &str = "endroles-byaid-group";
@@ -128,7 +128,7 @@ async fn incept_group(
             timestamp: signify_keria_systest::now()?,
         })
         .await?;
-    wait_and_delete(member1, &proposed.proposal().operation()?.name).await?;
+    settle_exchange(member1, proposed.proposal()).await?;
 
     let said = await_notification(member2, "/multisig/icp").await?;
     progress("member2: accepting the group inception");
@@ -136,7 +136,7 @@ async fn incept_group(
         .multisig()
         .accept_inception(GROUP_NAME, "member2", &said, signify_keria_systest::now()?)
         .await?;
-    wait_and_delete(member2, &accepted.proposal().operation()?.name).await?;
+    settle_exchange(member2, accepted.proposal()).await?;
 
     progress("waiting out both group creations");
     wait_and_delete(member1, &proposed.creation().operation()?.name).await?;

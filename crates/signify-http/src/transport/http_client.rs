@@ -406,7 +406,7 @@ mod tests {
             let outgoing = build_outgoing(&request(Method::Get, url)?)?;
             assert_eq!(outgoing.uri().path(), path, "{url}");
             assert_eq!(outgoing.uri().query(), query, "{url}");
-            // And the signed path is exactly what goes out.
+            // And the path signing starts from is exactly what goes out.
             assert_eq!(RequestUrl::new(url)?.path(), outgoing.uri().path(), "{url}");
         }
         Ok(())

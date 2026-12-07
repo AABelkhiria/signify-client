@@ -222,7 +222,9 @@ impl AgentTransport {
 
         let status = self.status.lock().map_or(DEFAULT_STATUS, |guard| *guard);
         let range = self.content_range.lock().ok().and_then(|guard| guard.clone());
-        signed_response(request.method(), request.url().path(), body, status, range.as_deref())
+        // KERIA signs its answer over the canonical path.
+        let path = signify_client::auth::server::canonical_path(request.url().path());
+        signed_response(request.method(), &path, body, status, range.as_deref())
             .map_err(|error| TransportError::signing(error.to_string()))
     }
 }

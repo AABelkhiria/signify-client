@@ -703,7 +703,7 @@ heldCredential = {
     s: "0",
     d: issued.iss.sad.d,
     ri: issued.acdc.sad.ri,
-    a: { s: "1", d: issued.anc.sad.d },
+    a: { s: 1, d: issued.anc.sad.d },
     dt: SHARED_STAMP,
     et: "iss",
     ra: {},

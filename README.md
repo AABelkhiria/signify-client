@@ -61,7 +61,8 @@ npm run --prefix tools/reference-vectors generate   # regenerate after an intend
 `signify-keria-systest` talks to a real KERIA. Its tests are `#[ignore]`d and behind the `live`
 feature, and they run only with `SIGNIFY_KERIA_ADMIN_URL` and `SIGNIFY_KERIA_BOOT_URL` set. Setting
 `SIGNIFY_RECORD=1` rewrites the recorded observations under
-`crates/signify-client/fixtures/keria-integration/observations/`.
+`crates/signify-client/fixtures/keria-integration/observations/`, or under the absolute path in
+`SIGNIFY_RECORD_DIR` when that is set.
 
 ## Fuzzing
 

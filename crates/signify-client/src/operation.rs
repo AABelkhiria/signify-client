@@ -57,7 +57,7 @@ use std::sync::Arc;
 use keria_types::api::{
     ChallengeMetadata, CredentialMetadata, DelegatorMetadata, DoneMetadata, EndRoleMetadata, ExchangeMetadata,
     KelMetadata, LocationSchemeMetadata, LogPositionMetadata, OobiMetadata, Operation, OperationOutcome, QueryMetadata,
-    RegistryMetadata,
+    RegistryMetadata, SubmitMetadata,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -103,9 +103,6 @@ pub struct Dependency {
 /// operation — return anything but [`None`], which is precisely the set the schema declares.
 pub trait PollableMetadata {
     /// Returns the operation this one waits on, when its family has one.
-    ///
-    /// The default is [`None`], which is the right answer for the nine families whose metadata
-    /// declares no dependency.
     fn dependency(&self) -> Option<Dependency> {
         None
     }
@@ -141,6 +138,7 @@ impl PollableMetadata for DelegatorMetadata {
 }
 
 impl PollableMetadata for LogPositionMetadata {}
+impl PollableMetadata for SubmitMetadata {}
 impl PollableMetadata for OobiMetadata {}
 impl PollableMetadata for QueryMetadata {}
 impl PollableMetadata for EndRoleMetadata {}
@@ -635,7 +633,7 @@ mod tests {
     use keria_types::api::EchoedSequence;
 
     use super::*;
-    use keria_types::api::{EventSeal, KelResponse, KeyState, OperationStatus};
+    use keria_types::api::{EventSeal, KelResponse, KeyState, OperationStatus, ResolvedOobi};
     use std::error::Error;
 
     fn kel_operation(name: &str, done: bool) -> Operation<KelMetadata, KelResponse> {
@@ -870,15 +868,16 @@ mod tests {
         Ok(())
     }
 
-    /// A `KeyState` is what an OOBI resolution completes with, so this asserts the bound compiles.
+    /// A compile check that these metadata types meet the bound on [`Poller::wait`].
     #[test]
     fn the_metadata_bound_admits_every_family_the_schema_declares() {
         fn accepts<M: PollableMetadata + DeserializeOwned, R: DeserializeOwned>() {}
-        accepts::<OobiMetadata, KeyState>();
+        accepts::<OobiMetadata, ResolvedOobi>();
         accepts::<RegistryMetadata, Value>();
         accepts::<CredentialMetadata, Value>();
         accepts::<DelegatorMetadata, String>();
         accepts::<LogPositionMetadata, Value>();
+        accepts::<SubmitMetadata, KeyState>();
         accepts::<KelMetadata, KelResponse>();
         accepts::<DoneMetadata, KelResponse>();
         accepts::<Value, Value>();

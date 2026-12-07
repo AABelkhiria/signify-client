@@ -29,7 +29,7 @@ use signify_http::signature::input::{
 };
 use signify_http::signature::timestamp::SignifyTimestamp;
 use signify_http::signature::transport::{
-    Freshness, ResponseAuthenticationError, ResponseAuthenticator, SigningTransport,
+    Freshness, FreshnessError, ResponseAuthenticationError, ResponseAuthenticator, SigningTransport,
 };
 use signify_http::transport::{Method, Request, RequestUrl, Response, ScriptedTransport, StatusCode, Transport};
 
@@ -559,7 +559,9 @@ fn a_response_the_reference_would_replay_forever_goes_stale_here() -> Result<(),
     assert!(
         matches!(
             authenticator.authenticate(&target, &headers),
-            Err(ResponseAuthenticationError::Stale { .. })
+            Err(ResponseAuthenticationError::Freshness {
+                source: FreshnessError::Stale { .. }
+            })
         ),
         "a replayed response was accepted",
     );

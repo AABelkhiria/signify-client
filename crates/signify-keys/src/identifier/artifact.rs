@@ -1064,6 +1064,13 @@ mod tests {
     }
 
     #[test]
+    fn a_nested_threshold_is_refused_rather_than_flattened() -> Result<(), Box<dyn Error>> {
+        let nested: Threshold = serde_json::from_str(r#"[{"1/2":["1/2","1/2"]},"1/2"]"#)?;
+        assert!(signing_threshold_of(&nested).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn an_explicit_signing_threshold_replaces_the_stored_next_threshold() -> Result<(), Box<dyn Error>> {
         let request = CreateIdentifierRequest::new(CreateAlgorithm::Salty {
             passcode: Some(PASSCODE.into()),

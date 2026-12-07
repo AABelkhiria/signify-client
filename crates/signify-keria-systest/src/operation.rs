@@ -9,6 +9,7 @@ use keri_protocol::said::Said;
 use keria_types::api::{Notification, Role};
 use serde_json::Value;
 use signify_client::client::ConnectedClient;
+use signify_client::endpoint::exchanges::SentExchange;
 use signify_client::endpoint::oobis::OobiResolution;
 use signify_client::error::ClientError;
 use signify_http::request::ItemRange;
@@ -64,6 +65,18 @@ pub async fn eventually_holds(client: &ConnectedClient, said: &Said) -> Result<b
         }
     }
     Ok(false)
+}
+
+/// Waits out a sent exchange's operation, when the agent answered with one.
+///
+/// # Errors
+///
+/// Returns the failure of reading the answer, or whatever [`wait_and_delete`] returns.
+pub async fn settle_exchange(client: &ConnectedClient, sent: &SentExchange) -> Result<(), Box<dyn Error>> {
+    if let Some(operation) = sent.operation()? {
+        wait_and_delete(client, &operation.name).await?;
+    }
+    Ok(())
 }
 
 /// Waits for a notification on `route` and returns the message it names, marking it read.

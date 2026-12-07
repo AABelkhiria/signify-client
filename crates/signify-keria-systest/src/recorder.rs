@@ -11,6 +11,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use keri_cesr::base64::encode_url_safe;
 use serde::{Deserialize, Serialize};
 use signify_http::transport::{Request, Response, Transport, TransportFuture};
 
@@ -27,12 +28,18 @@ pub struct Observation {
     pub request_headers: Vec<(String, String)>,
     /// The request's body as text, when it carried one that is UTF-8.
     pub request_body: Option<String>,
+    /// The request's body as URL-safe base64, when it carried one that is not UTF-8.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request_body_base64: Option<String>,
     /// The status the deployment answered with.
     pub status: u16,
     /// The response's headers, verbatim and in order.
     pub response_headers: Vec<(String, String)>,
     /// The response's body as text, when it is UTF-8.
     pub response_body: Option<String>,
+    /// The response's body as URL-safe base64, when it is not UTF-8.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response_body_base64: Option<String>,
     /// How long the exchange took, in milliseconds.
     ///
     /// Recorded because a system test states its timeout policy, and a measurement is a better
@@ -90,6 +97,14 @@ impl Recorder {
             .collect()
     }
 
+    /// A body as text, or as URL-safe base64 when it is not UTF-8.
+    fn body_fields(bytes: &[u8]) -> (Option<String>, Option<String>) {
+        match core::str::from_utf8(bytes) {
+            Ok(text) => (Some(text.to_owned()), None),
+            Err(_) => (None, Some(encode_url_safe(bytes))),
+        }
+    }
+
     /// Records one completed exchange.
     fn record(&self, request: &Request, response: &Response, elapsed_ms: u128) {
         let Ok(mut guard) = self.observations.lock() else {
@@ -100,18 +115,19 @@ impl Recorder {
             None => request.url().path().to_owned(),
         };
         let sequence = guard.len();
+        let (request_body, request_body_base64) = request.body().map_or((None, None), Self::body_fields);
+        let (response_body, response_body_base64) = Self::body_fields(response.body());
         guard.push(Observation {
             sequence,
             method: request.method().as_str().to_owned(),
             resource,
             request_headers: Self::pairs(request.headers()),
-            request_body: request
-                .body()
-                .and_then(|bytes| core::str::from_utf8(bytes).ok())
-                .map(ToOwned::to_owned),
+            request_body,
+            request_body_base64,
             status: response.status().as_u16(),
             response_headers: Self::pairs(response.headers()),
-            response_body: core::str::from_utf8(response.body()).ok().map(ToOwned::to_owned),
+            response_body,
+            response_body_base64,
             elapsed_ms,
         });
     }

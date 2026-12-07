@@ -30,19 +30,10 @@
 //! is the only identifier argument and the record is looked up from it, so they agree by
 //! construction.
 //!
-//! # The answer has two declared types upstream
+//! # After sending
 //!
-//! `sendFromEvents` declares `Promise<Exn>`; the sibling `Ipex.submit*` methods declare
-//! `Promise<ExchangeOperation>` for the same shape of POST to the same agent. Both are unchecked
-//! `res.json()` casts, so at most one is right and the pinned tree settles nothing — its only unit
-//! case ignores the answer. [`SentExchange`] therefore keeps the body and offers a decoder for each
-//! shape rather than imposing one.
-//!
-//! **A live KERIA answered it: both paths answer with an operation.** So `sendFromEvents`'s
-//! `Promise<Exn>` is the wrong one, and [`SentExchange::operation`] is the decoder a real agent
-//! justifies. Keeping both is now shown to be necessary rather than merely cautious — a single
-//! declared return type would have been wrong for one of the two endpoints, and which one is not
-//! something the reference's own tree could have told anybody.
+//! A send returns a [`SentExchange`] once the agent has taken the message. Agents answer with an
+//! operation or with the bare message; [`ExchangeAnswer`] holds whichever arrived.
 //!
 //! # The route table and the classifiers
 //!
@@ -63,11 +54,13 @@ pub use message::{
 pub use route::{ExchangeRoute, MultisigRoute, UnknownExchangeRoute};
 
 use keri_protocol::event::exchange::{ExchangeBuilder, ExchangeEmbed, ExchangeMessage};
+use keri_protocol::event::kind::EventKind;
 use keri_protocol::event::timestamp::Timestamp;
 use keri_protocol::prefix::IdentifierPrefix;
 use keri_protocol::said::Said;
 use keri_protocol::serialization::{Sad, SadValue};
 use keria_types::api::{ExchangeOperation, ExchangeRecord, ExchangeResource, Hab};
+use serde_json::Value;
 use signify_http::request::ResourcePath;
 use signify_http::transport::Method;
 use signify_keys::manager::{ManagedSignatures, SignatureForm, SigningPurpose};
@@ -244,27 +237,72 @@ impl SignedExchange {
     }
 }
 
-/// One submitted exchange message, with the agent's answer.
+/// How an agent answered a sent exchange message. Either way the agent took the message.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum ExchangeAnswer {
+    /// The agent returned an operation. Wait on it with
+    /// [`Poller::wait`](crate::operation::Poller::wait).
+    Operation(ExchangeOperation),
+    /// The agent returned the message itself, so there is nothing to wait on.
+    Message(Box<ExchangeRecord>),
+}
+
+impl ExchangeAnswer {
+    /// Reads an answer's body.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ClientError::Api`] when the body is neither an exchange message nor an operation.
+    pub fn from_body(body: &[u8]) -> Result<Self, ClientError> {
+        let document: Value = decode_json(body)?;
+        if document.get("t").and_then(Value::as_str) == Some(EventKind::Exchange.as_str()) {
+            Ok(Self::Message(Box::new(decode_json(body)?)))
+        } else {
+            Ok(Self::Operation(decode_json(body)?))
+        }
+    }
+
+    /// Returns the operation to wait on, when there is one.
+    #[must_use]
+    pub const fn operation(&self) -> Option<&ExchangeOperation> {
+        match self {
+            Self::Operation(operation) => Some(operation),
+            Self::Message(_) => None,
+        }
+    }
+
+    /// Consumes the answer, returning the operation to wait on, when there is one.
+    #[must_use]
+    pub fn into_operation(self) -> Option<ExchangeOperation> {
+        match self {
+            Self::Operation(operation) => Some(operation),
+            Self::Message(_) => None,
+        }
+    }
+
+    /// Returns the message's SAID. [`None`] means an operation carried no metadata.
+    #[must_use]
+    pub fn said(&self) -> Option<&str> {
+        match self {
+            Self::Operation(operation) => operation.metadata.as_ref().map(|metadata| metadata.said.as_str()),
+            Self::Message(message) => Some(&message.digest),
+        }
+    }
+}
+
+/// The agent's answer to a sent exchange message.
 ///
-/// The answer is kept as owned bytes because the reference declares **two incompatible types** for
-/// it: `sendFromEvents` says `Exn` and `Ipex.submitGrant` says `ExchangeOperation`, for the same
-/// shape of POST to the same agent, both unchecked casts. Neither reading is imposed here; a caller
-/// decodes the one they expect and a wrong-shaped answer is refused rather than cast.
-///
-/// A live KERIA answers **both** paths with an operation — so [`Self::operation`] is the decoder to
-/// reach for, and [`Self::exchange`] is kept for the shape the reference declares rather than for
-/// one that has been seen.
+/// Having one means the agent took the message, not that the recipient has it. Do not send it
+/// again, even if the answer cannot be read.
 #[derive(Clone, Debug)]
 pub struct SentExchange {
+    // Bytes, because a decode failure inside the send would invite sending the message twice.
     response: Vec<u8>,
 }
 
 impl SentExchange {
     /// Wraps one write's answer.
-    ///
-    /// Crate-private: the two endpoints that produce one are this family's submission and the group
-    /// request, which post the same message to different addresses and are declared to be answered
-    /// the same way. Sharing the type is what keeps that one decision in one place.
     pub(crate) const fn from_body(response: Vec<u8>) -> Self {
         Self { response }
     }
@@ -275,26 +313,27 @@ impl SentExchange {
         &self.response
     }
 
-    /// Reads the answer as the long-running operation that delivers the message.
-    ///
-    /// This is what the sibling `Ipex.submit*` methods declare, and what every other write in this
-    /// crate is answered with.
+    /// Reads the answer, whichever shape it has.
     ///
     /// # Errors
     ///
-    /// Returns [`ClientError::Api`] when the answer is not an exchange operation.
-    pub fn operation(&self) -> Result<ExchangeOperation, ClientError> {
-        decode_json(&self.response)
+    /// Returns [`ClientError::Api`] when the answer is neither shape.
+    pub fn answer(&self) -> Result<ExchangeAnswer, ClientError> {
+        ExchangeAnswer::from_body(&self.response)
     }
 
-    /// Reads the answer as an exchange message.
+    /// Reads the operation to wait on. [`None`] means the agent gave no way to track the message,
+    /// not that it has been delivered.
     ///
-    /// This is what `sendFromEvents` itself declares — and a live KERIA showed that the declaration
-    /// is **wrong**. A live KERIA 1.0.1 answers both this path and `/ipex/{route}` with an
-    /// operation, so [`Self::operation`] is the decoder a deployment justifies and this one has
-    /// never been observed to succeed against a real agent. It is kept rather than removed: the
-    /// reference declares it, the two shapes are disjoint so it cannot silently accept an
-    /// operation, and one deployment is evidence about that deployment.
+    /// # Errors
+    ///
+    /// Returns [`ClientError::Api`] when the answer is neither shape.
+    pub fn operation(&self) -> Result<Option<ExchangeOperation>, ClientError> {
+        Ok(self.answer()?.into_operation())
+    }
+
+    /// Reads the answer as an exchange message. An operation is refused here though it is also a
+    /// success, so prefer [`Self::answer`].
     ///
     /// # Errors
     ///
@@ -361,6 +400,8 @@ impl<'client> Exchanges<'client> {
 
     /// Builds, signs, and submits one exchange message.
     ///
+    /// `Ok` means the agent took the message, not that it was delivered: see [`SentExchange`].
+    ///
     /// `recipients` is the **delivery list**, which is not the same as the message's addressee: the
     /// draft names exactly one identifier in the message's own `rp` and `a.i` fields, and this list
     /// says who the agent should hand it to. Upstream the two are conflated — `send` loops over the
@@ -391,6 +432,8 @@ impl<'client> Exchanges<'client> {
     }
 
     /// Submits one already-signed exchange message for delivery.
+    ///
+    /// `Ok` means the agent took the message, not that it was delivered: see [`SentExchange`].
     ///
     /// This is the reference's `sendFromEvents`, renamed for what it does. `alias` is the
     /// identifier the message is posted under — the same one that signed it, when the message came
@@ -636,12 +679,12 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_of_either_declared_shape_decodes_and_the_other_is_refused() {
+    fn an_operation_answer_is_read_as_an_operation_and_refused_as_a_message() {
         let operation = br#"{"name":"exchange.E","metadata":{"said":"E"},"done":true,"response":{"said":"E"}}"#;
         let sent = SentExchange {
             response: operation.to_vec(),
         };
-        assert!(sent.operation().is_ok());
+        assert!(matches!(sent.operation(), Ok(Some(_))));
         // An operation is not an exchange message, and is refused rather than cast.
         assert!(sent.exchange().is_err());
         assert_eq!(sent.response_body(), operation.as_slice());
@@ -659,7 +702,7 @@ mod tests {
     }
 
     #[test]
-    fn an_exchange_answer_decodes_as_an_exchange() -> Result<(), Box<dyn Error>> {
+    fn a_message_answer_decodes_as_a_message_with_nothing_to_poll() -> Result<(), Box<dyn Error>> {
         let exchange = format!(
             r#"{{"v":"KERI10JSON0000bf_","t":"exn","d":"{SAID}","i":"{SENDER}","rp":"{RECIPIENT}","p":"","dt":"2023-11-14T22:13:20.123000+00:00","r":"/multisig/icp","q":{{}},"a":{{"i":"{RECIPIENT}"}},"e":{{}}}}"#
         );
@@ -669,9 +712,40 @@ mod tests {
         let decoded = sent.exchange()?;
         assert_eq!(decoded.route, "/multisig/icp");
         assert_eq!(decoded.sender, SENDER);
-        // And it is not an operation, so neither reading silently accepts the other's shape.
-        assert!(sent.operation().is_err());
+        // There is no operation, so there is nothing to poll.
+        assert!(matches!(sent.operation(), Ok(None)));
+        let answer = sent.answer()?;
+        assert!(matches!(answer, ExchangeAnswer::Message(_)));
+        assert_eq!(answer.said(), Some(SAID));
         Ok(())
+    }
+
+    #[test]
+    fn a_pending_or_completed_operation_is_read_as_an_operation() -> Result<(), Box<dyn Error>> {
+        for body in [
+            r#"{"name":"exchange.E","metadata":{"said":"E"},"done":true,"response":{"said":"E"}}"#,
+            r#"{"name":"exchange.E","metadata":{"said":"E"},"done":true,"error":null,"response":{"said":"E"}}"#,
+            r#"{"name":"exchange.E","metadata":{"said":"E"},"done":false}"#,
+        ] {
+            let answer = ExchangeAnswer::from_body(body.as_bytes())?;
+            assert!(answer.operation().is_some(), "{body} is not an operation");
+            assert_eq!(answer.said(), Some("E"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn an_unmarked_or_truncated_answer_is_refused() {
+        for wrong in [
+            r#"{"metadata":{"said":"E"},"done":false}"#,
+            r#"{"t":"rpy","d":"E"}"#,
+            r#"{"t":"exn","d":"E"}"#,
+        ] {
+            assert!(
+                ExchangeAnswer::from_body(wrong.as_bytes()).is_err(),
+                "{wrong} was accepted"
+            );
+        }
     }
 
     #[test]

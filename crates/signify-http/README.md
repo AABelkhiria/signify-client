@@ -16,7 +16,7 @@ Part of [signify-client](https://crates.io/crates/signify-client), which re-expo
 | `response` | Reading one response: status, typed body, `Content-Range` position in a paged list |
 | `signature` | HTTP message signatures around a request in flight, on the primitives from keri-http-auth |
 | `retry` | How long to wait, when to stop, who gets told; the `Clock` trait with `TokioClock` and `TestClock` |
-| `header` | Validated header names, values and collections, from keri-http-auth |
+| `header` | Validated header names, values and collections, from keri-http |
 
 The `Transport` trait is `dyn`-compatible on purpose: a client holds one `Arc<dyn Transport>` for
 its whole life, a production implementation in a binary and a scripted one in a test, with no

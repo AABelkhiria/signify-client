@@ -336,7 +336,7 @@ const declarations = {
     two_identifiers:
       "`send(name, topic, sender, ...)` takes the alias that addresses the resource and the identifier whose keeper signs as two independent arguments; nothing compares them",
     return_types:
-      "`sendFromEvents` declares `Promise<Exn>` while the sibling `Ipex.submit*` methods declare `Promise<ExchangeOperation>` for the same shape of POST to the same agent. Both are `res.json()` casts, so at most one can be right and neither is checked.",
+      "`sendFromEvents` declares `Promise<Exn>` while the sibling `Ipex.submit*` methods declare `Promise<ExchangeOperation>` for the same shape of POST to the same agent. Both are `res.json()` casts and neither is checked. Both shapes occur, depending on the agent.",
     routes:
       "the thirteen exported route constants are `client-exchange-routes`'s, not this fixture's: they are recorded here to pin the split, and because `send`'s route argument is the plain `string` they are values of",
   },
@@ -766,9 +766,9 @@ const quirks = {
     ipex_submit_grant: declarations.submit_grant_return_type,
     operation_answer: called("send_single_recipient")?.result ?? null,
     exchange_answer: called("send_answered_with_an_exchange")?.result ?? null,
-    note: "`sendFromEvents` declares `Promise<Exn>` and `Ipex.submitGrant` declares `Promise<ExchangeOperation>` for the same shape of POST to the same agent, and both are unchecked `res.json()` casts. At most one is right; the pinned tree contains no assertion either way, because its only unit case ignores the answer.",
+    note: "`sendFromEvents` declares `Promise<Exn>` and `Ipex.submitGrant` declares `Promise<ExchangeOperation>` for the same shape of POST to the same agent, and both are unchecked `res.json()` casts, and both shapes occur, depending on the agent; the pinned tree contains no assertion either way, because its only unit case ignores the answer.",
     rust_decision:
-      "the answer is kept as owned bytes with a decoder for each shape, so neither reading is imposed and a wrong-shaped answer is refused rather than cast. The question of which one a live KERIA sends is left for a live run to settle, as `client-key-state` left the sequence-number base.",
+      "the answer is kept as owned bytes, so neither reading is imposed: `ExchangeAnswer` reads whichever arrived and refuses anything else.",
   },
   the_said_is_interpolated_raw: {
     declaration: declarations.get_path,

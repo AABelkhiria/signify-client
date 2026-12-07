@@ -25,7 +25,8 @@ use signify_client::endpoint::key_states::{KeyStateQuery, QuerySequence};
 use signify_client::multisig::{GroupInceptionRequest, GroupRotationRequest};
 use signify_keria_systest::group::authorise_agents;
 use signify_keria_systest::{
-    Environment, agent_oobi, await_notification, connect, progress, record, recorder, resolve_oobi, wait_and_delete,
+    Environment, agent_oobi, await_notification, connect, progress, record, recorder, resolve_oobi, settle_exchange,
+    wait_and_delete,
 };
 use signify_keys::identifier::{CreateAlgorithm, CreateIdentifierRequest, RotateIdentifierRequest, rotate_identifier};
 use signify_keys::manager::KeeperRequest;
@@ -112,14 +113,14 @@ async fn incept_group(
             timestamp: signify_keria_systest::now()?,
         })
         .await?;
-    wait_and_delete(member1, &proposed.proposal().operation()?.name).await?;
+    settle_exchange(member1, proposed.proposal()).await?;
     let said = await_notification(member2, "/multisig/icp").await?;
     progress("member2: accepting the group");
     let accepted = member2
         .multisig()
         .accept_inception(GROUP_NAME, "member2", &said, signify_keria_systest::now()?)
         .await?;
-    wait_and_delete(member2, &accepted.proposal().operation()?.name).await?;
+    settle_exchange(member2, accepted.proposal()).await?;
     wait_and_delete(member1, &proposed.creation().operation()?.name).await?;
     wait_and_delete(member2, &accepted.creation().operation()?.name).await?;
 
@@ -149,7 +150,7 @@ async fn propose_group_rotation(
             timestamp: signify_keria_systest::now()?,
         })
         .await?;
-    wait_and_delete(member1, &proposed.announcement().operation()?.name).await?;
+    settle_exchange(member1, proposed.announcement()).await?;
     wait_and_delete(member1, &proposed.submission().operation()?.name).await?;
     Ok(())
 }

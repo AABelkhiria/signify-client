@@ -215,12 +215,6 @@ fn benchmark_authentication(criterion: &mut Criterion) {
     criterion.bench_function("authenticate/foreign_resource", |bencher| {
         bencher.iter(|| authenticator.authenticate(black_box(&target), black_box(&foreign)));
     });
-
-    // Freshness alone, so its contribution is not guessed at.
-    let now = SystemTime::UNIX_EPOCH + Duration::from_millis(FIXED_MILLIS);
-    criterion.bench_function("freshness/check", |bencher| {
-        bencher.iter(|| Freshness::default().check(black_box(FIXED_MILLIS / 1_000), black_box(now)));
-    });
 }
 
 criterion_group!(

@@ -696,7 +696,7 @@
       "send_request": "Promise<Exn>",
       "join": "Promise<GroupOperation>",
       "note": "two writes under one resource, one declaring an exchange message and the other a long-running operation, both unchecked `res.json()` casts — the disagreement the `client-exchanges` fixture recorded between `sendFromEvents` and `Ipex.submit*`, now inside a single class",
-      "rust_decision": "`join`'s answer is decoded as the operation it declares, which is what every other write in this crate is answered with; `send_request` reuses `SentExchange`, which keeps the body and offers a decoder for each shape. The open question of which shape KERIA answers covers this path too."
+      "rust_decision": "`join`'s answer is decoded as the operation it declares; `send_request` reuses `SentExchange`, because an agent answers this path with the bare message."
     },
     "a_join_may_name_no_members": {
       "request": {

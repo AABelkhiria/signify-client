@@ -21,9 +21,7 @@ use signify_http::signature::input::{
     RequestTarget, SIGNIFY_RESOURCE_HEADER_NAME, SIGNIFY_TIMESTAMP_HEADER_NAME, default_components,
 };
 use signify_http::signature::timestamp::{MAX_YEAR, SignifyTimestamp, TIMESTAMP_WIDTH, TimestampError};
-use signify_http::signature::transport::{
-    Freshness, ResponseAuthenticationError, ResponseAuthenticator, SigningTransport,
-};
+use signify_http::signature::transport::{ResponseAuthenticationError, ResponseAuthenticator, SigningTransport};
 use signify_http::transport::{Request, RequestUrl, ScriptedTransport, Transport, TransportError};
 
 const RESOURCE: &str = "ELI7pg979AdhmvrjDeam2eAO2SR5niCgnjAJXJHtJose";
@@ -184,36 +182,6 @@ proptest! {
                 prop_assert!(!error.to_string().is_empty());
             }
         }
-    }
-
-    /// A freshness window accepts exactly the moments inside it.
-    #[test]
-    fn freshness_accepts_exactly_its_window(
-        created in 0_u64..4_000_000_000,
-        now in 0_u64..4_000_000_000,
-        past_secs in 0_u64..1_000,
-        future_secs in 0_u64..1_000,
-    ) {
-        let window = Freshness::Window {
-            past: Duration::from_secs(past_secs),
-            future: Duration::from_secs(future_secs),
-        };
-        let moment = SystemTime::UNIX_EPOCH + Duration::from_secs(now);
-
-        let inside = created.saturating_add(past_secs) >= now && created <= now.saturating_add(future_secs);
-        match window.check(created, moment) {
-            Ok(()) => prop_assert!(inside, "created={created} now={now}"),
-            Err(ResponseAuthenticationError::Stale { .. }) => {
-                prop_assert!(created.saturating_add(past_secs) < now);
-            }
-            Err(ResponseAuthenticationError::FromTheFuture { .. }) => {
-                prop_assert!(created > now.saturating_add(future_secs));
-            }
-            Err(other) => return Err(fail(other)),
-        }
-
-        // The reference's own policy accepts every moment there is.
-        prop_assert!(Freshness::Ignore.check(created, moment).is_ok());
     }
 
     /// A response the agent signed authenticates, and any change to what it covers breaks it.

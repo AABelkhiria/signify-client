@@ -29,7 +29,7 @@ const REGISTRY: &str = "EJ1TxRlqdIeonxEd8aYwA_HI22ACwqEUrfpL8Y20qHKQ";
 
 const REGISTRY_RECORD: &str = r#"{"name":"vLEI","regk":"EJ1TxRlqdIeonxEd8aYwA_HI22ACwqEUrfpL8Y20qHKQ","pre":"ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwrK","state":{"vn":[1,0],"i":"EJ1TxRlqdIeonxEd8aYwA_HI22ACwqEUrfpL8Y20qHKQ","s":"0","d":"EJ1TxRlqdIeonxEd8aYwA_HI22ACwqEUrfpL8Y20qHKQ","ii":"ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwrK","dt":"2021-06-27T21:26:21.233257+00:00","et":"vcp","bt":"0","b":[],"c":["NB"]}}"#;
 
-const REGISTRY_OPERATION: &str = r#"{"name":"registry.EJ1TxRlqdIeonxEd8aYwA_HI22ACwqEUrfpL8Y20qHKQ","metadata":{"pre":"ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwrK","depends":{"name":"witness.ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwrK.1","metadata":{"pre":"ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwrK","sn":1},"done":false},"anchor":{"pre":"ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwrK","sn":1,"d":"EANCHOR"}},"done":false}"#;
+const REGISTRY_OPERATION: &str = r#"{"name":"registry.EJ1TxRlqdIeonxEd8aYwA_HI22ACwqEUrfpL8Y20qHKQ","metadata":{"pre":"ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwrK","depends":{"name":"witness.ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwrK.1","metadata":{"pre":"ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwrK","sn":1},"done":false},"anchor":{"i":"ELUvZ8aJEHAQE-0nsevyYTP98rBbGJUrTj5an-pCmwrK","s":"1","d":"EANCHOR"}},"done":false}"#;
 
 fn benchmark_registries(criterion: &mut Criterion) {
     let Ok(issuer) = IdentifierPrefix::from_qb64(ISSUER) else {

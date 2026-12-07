@@ -7,8 +7,8 @@ mod support;
 use std::error::Error;
 
 use crate::support::{
-    ADMIN, AGENT, BOOT, FIXED_MILLIS, Harness, PASSCODE, SentRequest, as_keria_writes, block_on, connected,
-    mask_sealed, reseal, sent,
+    ADMIN, AGENT, AgentTransport, BOOT, FIXED_MILLIS, Harness, PASSCODE, SentRequest, as_keria_writes, block_on,
+    connected, mask_sealed, reseal, sent,
 };
 use keri_acdc::credential::{Credential, CredentialAttributes, CredentialBuilder, RegistryIdentifier};
 use keri_protocol::prefix::IdentifierPrefix;
@@ -18,7 +18,9 @@ use keria_types::api::Credential as CredentialRecord;
 use serde::Deserialize;
 use serde_json::Value;
 use signify_client::endpoint::credentials::{CredentialFilter, DEFAULT_CREDENTIAL_LIMIT};
+use signify_client::endpoint::exchanges::GROUP_LABEL;
 use signify_client::error::ClientError;
+use signify_client::multisig::ISSUANCE_ROUTE;
 use signify_keys::acdc::revocation::RevocationEventBuilder;
 
 const REFERENCE_SHA: &str = "91a04a5edd804425f42be75ffbf034f8d14e5cb2";
@@ -517,6 +519,74 @@ fn the_references_own_mock_credential_is_refused() -> Result<(), Box<dyn Error>>
         matches!(outcome, Err(ClientError::Api { .. })),
         "the mock credential was accepted: {outcome:?}"
     );
+    Ok(())
+}
+
+/// A group proposal as `GET /multisig/request/{said}` lists it.
+fn group_proposal(route: &str, embeds: &Value) -> Result<Vec<u8>, Box<dyn Error>> {
+    let anchor = serde_json::json!({
+        "v": "KERI10JSON000_", "t": "ixn", "d": "EANC", "i": IDENTIFIER, "s": "1", "p": IDENTIFIER, "a": [],
+    });
+    let mut embeds = embeds.clone();
+    if let Some(fields) = embeds.as_object_mut() {
+        fields.insert("d".to_owned(), Value::from("EEMB"));
+        fields.insert("anc".to_owned(), anchor);
+    }
+    Ok(serde_json::to_vec(&serde_json::json!([{
+        "exn": {
+            "v": "KERI10JSON000_", "t": "exn", "d": "EEXN", "i": IDENTIFIER, "rp": ISSUEE, "p": "",
+            "dt": "2023-11-14T22:13:20.123000+00:00", "r": route, "q": {},
+            "a": { GROUP_LABEL: IDENTIFIER }, "e": embeds,
+        },
+        "paths": {},
+    }]))?)
+}
+
+fn only_read(transport: &AgentTransport) -> bool {
+    transport
+        .requests()
+        .iter()
+        .skip(2)
+        .all(|request| request.method() == "GET")
+}
+
+#[test]
+fn a_backed_issuance_proposal_is_refused_unsigned() -> Result<(), Box<dyn Error>> {
+    let fixture = fixture()?;
+    let record = reseal(&fixture.mock_records.identifier, PASSCODE)?;
+    let credential = pinned_credential(&fixture.provenance.stamp)?;
+    let mut written = fixture.mock_records.well_formed_credential.clone();
+    let acdc = written
+        .pointer_mut("/sad")
+        .ok_or("the recorded credential has no sad")?;
+    if let Some(fields) = acdc.as_object_mut() {
+        fields.insert("d".to_owned(), Value::from(credential.said().qb64()?));
+    }
+    let listing = group_proposal(
+        ISSUANCE_ROUTE,
+        &serde_json::json!({
+            "acdc": acdc,
+            "iss": {
+                "v": "KERI10JSON000_", "t": "bis", "d": "EISS", "i": CREDENTIAL, "ii": IDENTIFIER, "s": "0",
+                "ra": { "i": "EREG", "s": "2", "d": "EREGEV" }, "dt": "2023-11-14T22:13:20.123000+00:00",
+            },
+        }),
+    )?;
+
+    let Harness { client, transport, .. } = connected(&[&record, &listing])?;
+    let outcome = block_on(client.multisig().accept_issuance(
+        "group",
+        "aid1",
+        credential,
+        &Said::from_qb64(CREDENTIAL)?,
+        fixture.provenance.stamp.parse()?,
+    ));
+
+    assert!(
+        matches!(outcome, Err(ClientError::NotAnIssuanceProposal { .. })),
+        "{outcome:?}"
+    );
+    assert!(only_read(&transport));
     Ok(())
 }
 

@@ -20,7 +20,7 @@ use signify_client::endpoint::challenges::ChallengeStrength;
 use signify_client::endpoint::oobis::OobiResolution;
 use signify_http::transport::RequestUrl;
 use signify_keria_systest::singlesig::create_identifier;
-use signify_keria_systest::{Environment, connect, progress, record, recorder, wait_and_delete, witness_prefixes};
+use signify_keria_systest::{Environment, connect, progress, record, recorder, settle_exchange, witness_prefixes};
 
 #[derive(Debug, Serialize)]
 struct Captured {
@@ -33,7 +33,7 @@ struct Captured {
     challenges_before: Option<usize>,
     response_exn: String,
     response_said: String,
-    response_operation_born_done: bool,
+    response_operation_born_done: Option<bool>,
     verified_said: String,
     challenge_after_words: usize,
     challenge_after_authenticated: Option<bool>,
@@ -120,14 +120,10 @@ async fn a_challenge_is_answered_verified_and_recorded_on_the_contact() -> Resul
         .challenges()
         .respond("bob", &alice_prefix, &words, signify_keria_systest::now()?)
         .await?;
-    let response_operation = sent.operation()?;
-    let message = response_operation
-        .metadata
-        .as_ref()
-        .map(|metadata| metadata.said.clone())
-        .unwrap_or_default();
-    let response_operation_born_done = response_operation.outcome.is_done();
-    wait_and_delete(&bob, &response_operation.name).await?;
+    let answer = sent.answer()?;
+    let message = answer.said().unwrap_or_default().to_owned();
+    let response_operation_born_done = answer.operation().map(|operation| operation.outcome.is_done());
+    settle_exchange(&bob, &sent).await?;
 
     progress("alice: verifying the response");
     let verifying = alice.challenges().verify(&bob_prefix, &words).await?;

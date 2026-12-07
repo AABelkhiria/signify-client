@@ -21,7 +21,7 @@
       "error": null
     }
   ],
-  "conclusion": "**The two paths agree**: both answer with an operation. Upstream declares them differently — `/exchanges` as `Exn` and `/ipex` as `ExchangeOperation` — so one of those two declarations is wrong about this deployment. `SentExchange` keeps both decoders and the body, so a caller is not obliged to have guessed right.",
+  "conclusion": "**The two paths agree**: both answer with an operation. Upstream declares them differently — `/exchanges` as `Exn` and `/ipex` as `ExchangeOperation` — so one of those two declarations is wrong about this deployment. `ExchangeAnswer` reads either shape, so a caller need not guess.",
   "transcript": [
     {
       "sequence": 0,

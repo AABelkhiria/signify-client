@@ -438,7 +438,7 @@ function answer(path, httpMethod) {
   if (path.startsWith("/identifiers/") && httpMethod === "GET") {
     return LOCAL_MEMBER;
   }
-  // Every write is answered with a long-running operation, as a KERIA does.
+  // This stub answers every write with a long-running operation.
   return { name: "group.EGRP", metadata: { pre: "EGRP", sn: 0 }, done: false };
 }
 

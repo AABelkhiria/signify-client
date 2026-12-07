@@ -316,7 +316,7 @@ fn a_deeply_nested_answer_is_a_typed_refusal_rather_than_a_crash() {
 }
 
 #[test]
-fn the_reference_mock_credentials_two_defects_are_each_enough_to_refuse_it() -> Result<(), Box<dyn Error>> {
+fn a_string_status_anchor_sequence_or_a_missing_issatc_is_refused() -> Result<(), Box<dyn Error>> {
     let complete = credential_document("iss");
     assert!(serde_json::from_str::<CredentialRecord>(&complete).is_ok());
 

@@ -23,7 +23,7 @@ use signify_client::multisig::{
 use signify_keys::acdc::ipex::Disclosure;
 use signify_keys::acdc::revocation::RevocationEventBuilder;
 
-use crate::operation::{await_notification, await_proposals, wait_and_delete};
+use crate::operation::{await_notification, await_proposals, settle_exchange, wait_and_delete};
 use crate::singlesig::{credential_state, state_digest};
 
 /// One member of a group: its client, and the local alias of its own identifier.
@@ -63,7 +63,7 @@ pub async fn incept_group(
             timestamp: crate::now()?,
         })
         .await?;
-    wait_and_delete(leader, &proposed.proposal().operation()?.name).await?;
+    settle_exchange(leader, proposed.proposal()).await?;
     let group = proposed.group().clone();
 
     for (client, alias) in members.iter().skip(1) {
@@ -73,7 +73,7 @@ pub async fn incept_group(
             .multisig()
             .accept_inception(group_name, alias, &said, crate::now()?)
             .await?;
-        wait_and_delete(client, &accepted.proposal().operation()?.name).await?;
+        settle_exchange(client, accepted.proposal()).await?;
         if accepted.group() != &group {
             return Err(format!("{alias} derived a different group than the leader").into());
         }
@@ -114,7 +114,7 @@ pub async fn create_registry(
             timestamp: crate::now()?,
         })
         .await?;
-    wait_and_delete(leader, &proposed.announcement().operation()?.name).await?;
+    settle_exchange(leader, proposed.announcement()).await?;
 
     for (client, alias) in members.iter().skip(1) {
         let said = await_notification(client, MultisigRoute::RegistryInception.as_str()).await?;
@@ -123,7 +123,7 @@ pub async fn create_registry(
             .multisig()
             .accept_registry(group_name, alias, registry, &said, crate::now()?)
             .await?;
-        wait_and_delete(client, &accepted.announcement().operation()?.name).await?;
+        settle_exchange(client, accepted.announcement()).await?;
     }
 
     wait_and_delete(leader, &proposed.submission().operation()?.name).await?;
@@ -163,7 +163,7 @@ pub async fn issue_credential(
             timestamp: crate::now()?,
         })
         .await?;
-    wait_and_delete(leader, &proposed.announcement().operation()?.name).await?;
+    settle_exchange(leader, proposed.announcement()).await?;
 
     for (client, alias) in members.iter().skip(1) {
         let proposal = await_notification(client, MultisigRoute::Issuance.as_str()).await?;
@@ -172,7 +172,7 @@ pub async fn issue_credential(
             .multisig()
             .accept_issuance(group_name, alias, credential.clone(), &proposal, crate::now()?)
             .await?;
-        wait_and_delete(client, &accepted.announcement().operation()?.name).await?;
+        settle_exchange(client, accepted.announcement()).await?;
     }
 
     wait_and_delete(leader, &proposed.submission().operation()?.name).await?;
@@ -209,7 +209,7 @@ pub async fn revoke_credential(
             timestamp: crate::now()?,
         })
         .await?;
-    wait_and_delete(leader, &proposed.announcement().operation()?.name).await?;
+    settle_exchange(leader, proposed.announcement()).await?;
 
     for (client, alias) in members.iter().skip(1) {
         let proposal = await_notification(client, MultisigRoute::Revocation.as_str()).await?;
@@ -218,7 +218,7 @@ pub async fn revoke_credential(
             .multisig()
             .accept_revocation(group_name, alias, revocation.clone(), &proposal, crate::now()?)
             .await?;
-        wait_and_delete(client, &accepted.announcement().operation()?.name).await?;
+        settle_exchange(client, accepted.announcement()).await?;
     }
 
     wait_and_delete(leader, &proposed.submission().operation()?.name).await?;
@@ -253,7 +253,7 @@ pub async fn grant_credential(
             timestamp: crate::now()?,
         })
         .await?;
-    wait_and_delete(leader, &proposed.announcement().operation()?.name).await?;
+    settle_exchange(leader, proposed.announcement()).await?;
 
     for (client, alias) in members.iter().skip(1) {
         let proposal = await_notification(client, MultisigRoute::Exchange.as_str()).await?;
@@ -262,7 +262,7 @@ pub async fn grant_credential(
             .multisig()
             .accept_disclosure(group_name, alias, &proposal, disclosure)
             .await?;
-        wait_and_delete(client, &accepted.announcement().operation()?.name).await?;
+        settle_exchange(client, accepted.announcement()).await?;
     }
     Ok(())
 }
@@ -295,7 +295,7 @@ pub async fn admit_credential(
             timestamp: crate::now()?,
         })
         .await?;
-    wait_and_delete(leader, &proposed.announcement().operation()?.name).await?;
+    settle_exchange(leader, proposed.announcement()).await?;
 
     for (client, alias) in members.iter().skip(1) {
         let proposal = await_notification(client, MultisigRoute::Exchange.as_str()).await?;
@@ -304,7 +304,7 @@ pub async fn admit_credential(
             .multisig()
             .accept_admittance(group_name, alias, &proposal)
             .await?;
-        wait_and_delete(client, &accepted.announcement().operation()?.name).await?;
+        settle_exchange(client, accepted.announcement()).await?;
     }
     Ok(())
 }
@@ -342,7 +342,7 @@ pub async fn authorise_agents(members: &[Member<'_>], group_name: &str) -> Resul
         .map(|reply| Ok((0, reply.submission().operation()?.name)))
         .collect::<Result<_, Box<dyn Error>>>()?;
     for reply in &proposed {
-        wait_and_delete(leader, &reply.announcement().operation()?.name).await?;
+        settle_exchange(leader, reply.announcement()).await?;
     }
 
     for (index, (client, alias)) in members.iter().enumerate().skip(1) {
@@ -351,7 +351,7 @@ pub async fn authorise_agents(members: &[Member<'_>], group_name: &str) -> Resul
             crate::progress(&format!("{group_name}: {alias} accepting an agent authorisation"));
             let accepted = client.multisig().accept_end_role(group_name, alias, proposal).await?;
             operations.push((index, accepted.submission().operation()?.name));
-            wait_and_delete(client, &accepted.announcement().operation()?.name).await?;
+            settle_exchange(client, accepted.announcement()).await?;
         }
     }
 

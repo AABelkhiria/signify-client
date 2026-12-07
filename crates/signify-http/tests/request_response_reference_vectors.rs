@@ -497,15 +497,15 @@ fn the_reference_paths_this_crate_refuses_to_reproduce_are_encoded_instead() -> 
         );
     }
 
-    // The path a signature would cover changes with it, which is why this matters.
-    let reference_signed_path = "/operations/../identifiers";
+    // The path sent differs from the reference's, though the signed, canonical path does not.
+    let reference_path = "/operations/../identifiers";
     let ours = base.join(
         &ResourcePath::builder()
             .segment("operations")
             .segment("../identifiers")
             .build()?,
     )?;
-    assert_ne!(ours.path(), reference_signed_path);
+    assert_ne!(ours.path(), reference_path);
     // The encoded path still holds the characters `..`, but never as a component of its own: a
     // component can no longer be a dot segment, which is what a server or a proxy would resolve.
     let components: Vec<&str> = ours.path().split('/').skip(1).collect();

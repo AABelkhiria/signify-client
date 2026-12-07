@@ -178,9 +178,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures",
@@ -410,19 +410,26 @@ dependencies = [
 ]
 
 [[package]]
-name = "keri-http-auth"
-version = "0.2.0"
+name = "keri-http"
+version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "759aec5f4f69b3bfc650f07fbe19fe0b839cf7fe6cb9b4ee037d9291249b5c21"
+checksum = "b03df567d62c30217c2e8f8064d91d831d52cfb25196bb7c3d385518f73df962"
+
+[[package]]
+name = "keri-http-auth"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f317aca1c7f1d4dcba6c715befe9c6f1f5396326502f5f47ffcee69c100a5705"
 dependencies = [
  "keri-cesr",
+ "keri-http",
 ]
 
 [[package]]
 name = "keri-protocol"
-version = "0.2.0"
+version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ee71975cf4ac02e9e9360a57a1d145bd6d3f1bb9ac286970e9f3d8ed2526f131"
+checksum = "65fafda3a3d37badec238f96d0853b3ff67204e6447fe77946c7957bfcc9f1e3"
 dependencies = [
  "keri-cesr",
  "serde_json",
@@ -691,7 +698,7 @@ dependencies = [
 
 [[package]]
 name = "signify-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.3.4",
  "keri-acdc",
@@ -718,7 +725,7 @@ dependencies = [
 
 [[package]]
 name = "signify-http"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.3.4",
  "keri-cesr",
@@ -727,7 +734,7 @@ dependencies = [
 
 [[package]]
 name = "signify-keys"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "keri-acdc",
  "keri-cesr",

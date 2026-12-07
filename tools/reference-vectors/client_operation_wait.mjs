@@ -349,12 +349,12 @@ function registryOperation(dependsState, done = false) {
     done,
     metadata: {
       pre: "EPRE",
-      anchor: { pre: "EPRE", sn: 0, d: "EANCHOR" },
+      anchor: { i: "EPRE", s: "0", d: "EANCHOR" },
       depends: dependsState,
     },
   };
   if (done) {
-    operation.response = { anchor: { pre: "EPRE", sn: 0, d: "EANCHOR" } };
+    operation.response = { anchor: { i: "EPRE", s: "0", d: "EANCHOR" } };
   }
   return operation;
 }
@@ -441,7 +441,7 @@ calls.push(
   await drive(
     "dependency_null",
     "`hasDepends` is `'depends' in op.metadata`, so a metadata block carrying an explicit `null` passes the guard and is then skipped by the truthiness test beside it",
-    { name: REGISTRY, done: false, metadata: { pre: "EPRE", anchor: { pre: "EPRE", sn: 0, d: "EA" }, depends: null } },
+    { name: REGISTRY, done: false, metadata: { pre: "EPRE", anchor: { i: "EPRE", s: "0", d: "EA" }, depends: null } },
     [{ name: REGISTRY, done: true, response: {} }],
     { maxSleep: 10 },
   ),

@@ -221,6 +221,13 @@ mod tests {
 
     #[test]
     fn the_next_threshold_and_a_malformed_weight_are_refused_too() -> Result<(), Box<dyn Error>> {
+        let nested = state_with(|value| {
+            value["kt"] = serde_json::json!([{ "1/2": ["1/2", "1/2"] }, "1/2"]);
+        })?;
+        assert!(matches!(
+            Agent::from_key_state(nested),
+            Err(ControllerError::Threshold { .. })
+        ));
         let next_zero = state_with(|value| {
             value["nt"] = serde_json::json!("0");
         })?;

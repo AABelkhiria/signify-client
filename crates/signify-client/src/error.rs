@@ -17,6 +17,7 @@ use keri_protocol::prefix::PrefixError;
 use keri_protocol::registry::RegistryError;
 use keri_protocol::said::SaidError;
 use keri_protocol::serialization::SerializationError;
+use keri_protocol::threshold::ThresholdError;
 use keria_types::api::ApiError;
 use signify_http::header::HeaderError;
 use signify_http::request::RequestError;
@@ -143,7 +144,8 @@ pub enum ClientError {
         /// Underlying failure.
         source: Box<AuthenticationError>,
     },
-    /// A response did not authenticate.
+    /// A response did not authenticate: another agent, a bad signature, or a timestamp outside the
+    /// freshness window ([`ConnectedClient::with_freshness`](crate::client::ConnectedClient::with_freshness)).
     ResponseAuthentication {
         /// Underlying failure.
         source: Box<ResponseAuthenticationError>,
@@ -199,6 +201,12 @@ pub enum ClientError {
         message: String,
         /// The agent's structured detail, rendered as JSON when present.
         details: Option<String>,
+    },
+    /// A group proposal carries a signing threshold this client cannot read, such as one with
+    /// nested weights, so the proposal cannot be joined with this client.
+    Threshold {
+        /// Underlying failure.
+        source: Box<ThresholdError>,
     },
     /// An identifier artifact could not be built or signed.
     Identifier {
@@ -624,6 +632,7 @@ impl fmt::Display for ClientError {
                 ),
                 None => write!(formatter, "operation {name:?} failed [code {code}]: {message}"),
             },
+            Self::Threshold { source } => write!(formatter, "a group threshold cannot be read: {source}"),
             Self::Identifier { source } => write!(formatter, "identifier artifact construction failed: {source}"),
             Self::IdentifierNotAccepted { name } => {
                 write!(formatter, "the identifier {name:?} has no key state yet")
@@ -807,6 +816,7 @@ impl Error for ClientError {
             Self::Crypto { source } => Some(source),
             Self::Cesr { source } => Some(source),
             Self::Api { source } => Some(source),
+            Self::Threshold { source } => Some(source),
             Self::Identifier { source } => Some(source),
             Self::Said { source } => Some(source),
             Self::Registry { source } => Some(source),
@@ -897,6 +907,7 @@ layered!(ManagerError, Manager);
 layered!(SerializationError, Serialization);
 layered!(CryptoError, Crypto);
 layered!(CesrError, Cesr);
+layered!(ThresholdError, Threshold);
 layered!(IdentifierError, Identifier);
 layered!(RegistryError, Registry);
 layered!(EventError, Exchange);

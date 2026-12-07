@@ -653,7 +653,7 @@ fn the_answer_has_two_declared_types_and_neither_is_imposed() -> Result<(), Box<
             .exchanges()
             .send(ALIAS, MULTISIG_TOPIC, &draft, &[prefix(RECIPIENT)?]),
     )?;
-    assert!(sent_operation.operation().is_ok());
+    assert!(matches!(sent_operation.operation(), Ok(Some(_))));
     assert!(sent_operation.exchange().is_err());
 
     let exchange = serde_json::to_vec(&call(&fixture, "send_answered_with_an_exchange")?.result)?;
@@ -665,7 +665,7 @@ fn the_answer_has_two_declared_types_and_neither_is_imposed() -> Result<(), Box<
             .send(ALIAS, MULTISIG_TOPIC, &draft, &[prefix(RECIPIENT)?]),
     )?;
     assert!(sent_exchange.exchange().is_ok());
-    assert!(sent_exchange.operation().is_err());
+    assert!(matches!(sent_exchange.operation(), Ok(None)));
 
     assert_eq!(
         submission(&fixture, "send_single_recipient")?.body,

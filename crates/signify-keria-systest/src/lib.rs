@@ -39,6 +39,7 @@
 //!
 //! Add `SIGNIFY_RECORD=1` to write what the run observed back into
 //! `crates/signify-client/fixtures/keria-integration/`, which is what makes a run evidence rather than a green tick.
+//! `SIGNIFY_RECORD_DIR` names another directory to write to, leaving the tracked fixtures alone.
 //!
 //! The credential and IPEX scenarios additionally need a schema source — any host answering
 //! `/oobi/{said}`, named by `SIGNIFY_KERIA_SCHEMA_URL`. The preset defaults to the vLEI container
@@ -72,14 +73,19 @@ pub use recorder::{Observation, Recorder};
 
 #[cfg(feature = "live")]
 pub use operation::{
-    agent_oobi, await_notification, await_proposals, eventually_holds, resolve_oobi, resolve_schema, wait_and_delete,
-    witness_prefixes,
+    agent_oobi, await_notification, await_proposals, eventually_holds, resolve_oobi, resolve_schema, settle_exchange,
+    wait_and_delete, witness_prefixes,
 };
 
 /// Environment variable that turns a run into a recording run.
 pub const RECORD_VARIABLE: &str = "SIGNIFY_RECORD";
 
-/// Whether this run should write its observations back to the fixtures.
+/// Environment variable naming where a recording run writes, in place of the tracked fixtures.
+///
+/// Give an absolute path: tests run from the crate directory.
+pub const RECORD_DIRECTORY_VARIABLE: &str = "SIGNIFY_RECORD_DIR";
+
+/// Whether this run should write its observations.
 #[must_use]
 pub fn recording() -> bool {
     std::env::var(RECORD_VARIABLE).is_ok_and(|value| value == "1")
@@ -357,7 +363,18 @@ pub fn fixtures_root() -> Result<std::path::PathBuf, Box<dyn Error>> {
         .ok_or_else(|| "the workspace root is not two levels above the manifest".into())
 }
 
-/// Writes `value` under the fixtures directory, pretty-printed, when this is a recording run.
+/// Where a recording run writes: `directory` when it is named and not empty, the tracked fixtures otherwise.
+///
+/// # Errors
+///
+/// Returns what [`fixtures_root`] returns when no directory is named.
+pub fn recording_root(directory: Option<std::ffi::OsString>) -> Result<std::path::PathBuf, Box<dyn Error>> {
+    directory
+        .filter(|directory| !directory.is_empty())
+        .map_or_else(fixtures_root, |directory| Ok(directory.into()))
+}
+
+/// Writes `value` under [`recording_root`], pretty-printed, when this is a recording run.
 ///
 /// A run that is not recording returns `Ok(false)` and writes nothing, so the same scenario can be
 /// used to check a deployment without rewriting the evidence.
@@ -369,7 +386,7 @@ pub fn record<T: serde::Serialize>(relative: &str, value: &T) -> Result<bool, Bo
     if !recording() {
         return Ok(false);
     }
-    let path = fixtures_root()?.join(relative);
+    let path = recording_root(std::env::var_os(RECORD_DIRECTORY_VARIABLE))?.join(relative);
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }

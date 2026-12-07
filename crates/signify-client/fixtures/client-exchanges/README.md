@@ -105,9 +105,8 @@ The fixture drives it: `send_two_recipients` records the `rp` produced and the `
   which is the decision taken for `exchange(...)` applied again.
 - **The submission answer has two declared types.** `sendFromEvents` says `Promise<Exn>`;
   `Ipex.submitGrant` says `Promise<ExchangeOperation>` for the same shape of POST to the same
-  agent. Both are unchecked casts, so at most one is right. **Neither is imposed**: the answer is
-  owned bytes with a decoder for each shape, and the question is left for a live KERIA run to
-  settle.
+  agent. Both are unchecked casts, and both occur, depending on the agent. **Neither is imposed**:
+  the answer is owned bytes, and `ExchangeAnswer` reads whichever arrived.
 - **The SAID is interpolated raw** into `/exchanges/${said}`. **Validated here**, so the recorded
   `../identifiers/aid1?x=1` has no representable input.
 - **The pinned unit call is three empty values.** `sendFromEvents('aid1', '', serder, [''], '', [])`

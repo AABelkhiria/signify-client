@@ -93,14 +93,14 @@ fn conclusion(submissions: &[Submission]) -> String {
         format!(
             "**The two paths agree**: both answer with {left}. Upstream declares them differently — \
              `/exchanges` as `Exn` and `/ipex` as `ExchangeOperation` — so one of those two \
-             declarations is wrong about this deployment. `SentExchange` keeps both decoders and \
-             the body, so a caller is not obliged to have guessed right."
+             declarations is wrong about this deployment. `ExchangeAnswer` reads either shape, so a \
+             caller need not guess."
         )
     } else {
         format!(
             "**The two paths disagree**: `/exchanges` answers with {left} and `/ipex` with {right}. \
-             Keeping both decoders is not caution here but necessity — a single declared return \
-             type would be wrong for one of the two endpoints."
+             `ExchangeAnswer` reads either shape; a single declared return type would be wrong for \
+             one of the two endpoints."
         )
     }
 }
