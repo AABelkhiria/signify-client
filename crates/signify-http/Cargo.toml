@@ -16,12 +16,14 @@ all-features = true
 
 [features]
 http-client = [
+    "dep:graviola",
     "dep:http",
     "dep:http-body-util",
     "dep:hyper",
     "dep:hyper-rustls",
     "dep:hyper-util",
     "dep:rustls",
+    "dep:rustls-graviola",
     "dep:tokio",
 ]
 
@@ -31,12 +33,14 @@ keri-http-auth.workspace = true
 
 getrandom.workspace = true
 
+graviola = { workspace = true, optional = true }
 http = { workspace = true, optional = true }
 http-body-util = { workspace = true, optional = true }
 hyper = { workspace = true, optional = true }
 hyper-rustls = { workspace = true, optional = true }
 hyper-util = { workspace = true, optional = true }
 rustls = { workspace = true, optional = true }
+rustls-graviola = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 
 [dev-dependencies]

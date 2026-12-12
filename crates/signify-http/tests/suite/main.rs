@@ -4,6 +4,7 @@ mod support;
 
 mod auth_properties;
 mod auth_reference_vectors;
+mod http_client_cpu;
 mod http_client_loopback;
 mod http_client_provider;
 mod http_client_reference_vectors;
