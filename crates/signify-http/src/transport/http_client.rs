@@ -110,6 +110,10 @@ impl HttpTransportBuilder {
     /// # Errors
     ///
     /// Returns [`TransportError::Connect`] when the platform's trust store cannot be read.
+    #[expect(
+        deprecated,
+        reason = "ring has no post-quantum provider; it stays until we move providers"
+    )]
     pub fn build(self) -> Result<HttpTransport, TransportError> {
         // The platform trust store, so a private or enterprise certificate authority works
         // without the SDK shipping its own root list. The provider is named because rustls panics
