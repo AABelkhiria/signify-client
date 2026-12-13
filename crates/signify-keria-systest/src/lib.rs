@@ -18,9 +18,7 @@
 //! Two mechanisms, because one is not enough.
 //!
 //! The `live` feature carries the production transport and, with it, a TLS stack. It is off by
-//! default: this crate is the first to depend on both `keri-cesr` and `rustls`, and `graviola`
-//! pins a `getrandom` the workspace does not otherwise use, so an unconditional dependency would
-//! put a duplicate in every build graph and `clippy::cargo` would rightly object.
+//! default, so builds that never run a scenario do not compile hyper and rustls.
 //!
 //! **The feature alone hides nothing**, because `cargo test --workspace --all-features` turns it
 //! on. So every network test also carries `#[ignore]`, which no feature flag can override. Ignored
@@ -111,9 +109,7 @@ pub fn progress(message: &str) {
 mod live {
     //! The half that needs a TLS stack, and so a feature.
     //!
-    //! `live` is off by default because most builds of this workspace never run a scenario, and
-    //! carrying hyper and rustls for them would put a duplicate `getrandom` in every graph — the
-    //! duplicate `graviola` pins and nothing here can resolve.
+    //! `live` is off by default because most builds of this workspace never run a scenario.
 
     use std::error::Error;
     use std::sync::Arc;

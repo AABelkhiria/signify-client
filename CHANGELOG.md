@@ -13,7 +13,7 @@ released together and share a version.
 - The `http-client` transport uses Graviola crypto provider, and offers the post-quantum
   X25519MLKEM768 key exchange first. `HttpTransportBuilder::build` refuses a CPU Graviola cannot
   use with `TransportError::Connect`.
-- Require keri-cesr 0.1.1, keri-acdc 0.2.1, keri-protocol 0.2.4 and keria-types 0.2.1.
+- Require keri-cesr 0.1.2, keri-acdc 0.2.1, keri-protocol 0.2.4, keria-types 0.2.1 and getrandom 0.4.4.
 
 ## [0.2.0] - 2026-12-07
 
