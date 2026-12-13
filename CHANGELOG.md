@@ -6,6 +6,15 @@
 The three crates in this workspace, `signify-client`, `signify-http` and `signify-keys`, are
 released together and share a version.
 
+## [0.2.1] - 2026-12-13
+
+### Changed
+
+- The `http-client` transport uses Graviola crypto provider, and offers the post-quantum
+  X25519MLKEM768 key exchange first. `HttpTransportBuilder::build` refuses a CPU Graviola cannot
+  use with `TransportError::Connect`.
+- Require keri-cesr 0.1.2, keri-acdc 0.2.1, keri-protocol 0.2.4, keria-types 0.2.1 and getrandom 0.4.4.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

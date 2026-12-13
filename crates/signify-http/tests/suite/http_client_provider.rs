@@ -5,7 +5,7 @@
 
 use std::error::Error;
 
-use rustls::crypto::{CryptoProvider, ring};
+use rustls::crypto::CryptoProvider;
 use signify_http::transport::HttpTransport;
 
 #[test]
@@ -13,7 +13,7 @@ fn the_transport_ignores_the_process_default_rustls_provider() -> Result<(), Box
     // A default the transport could not use: it offers no cipher suites.
     let unusable = CryptoProvider {
         cipher_suites: Vec::new(),
-        ..ring::default_provider()
+        ..rustls_graviola::default_provider()
     };
     unusable
         .install_default()
