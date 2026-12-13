@@ -682,7 +682,7 @@ dependencies = [
 
 [[package]]
 name = "signify-client"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "getrandom",
  "keri-acdc",
@@ -709,7 +709,7 @@ dependencies = [
 
 [[package]]
 name = "signify-http"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "getrandom",
  "keri-cesr",
@@ -718,7 +718,7 @@ dependencies = [
 
 [[package]]
 name = "signify-keys"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "keri-acdc",
  "keri-cesr",
